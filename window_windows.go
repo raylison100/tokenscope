@@ -1,6 +1,7 @@
 package main
 
 import (
+	"runtime"
 	"syscall"
 	"unsafe"
 )
@@ -13,6 +14,7 @@ var (
 	procIsVisible    = user32.NewProc("IsWindowVisible")
 	procGetRect      = user32.NewProc("GetWindowRect")
 	procSetPos       = user32.NewProc("SetWindowPos")
+	procSetThreadDpi = user32.NewProc("SetThreadDpiAwarenessContext")
 )
 
 const nativeWidget = true
@@ -42,13 +44,19 @@ func widgetWindows() []uintptr {
 	return found
 }
 
-// arrangeWidget sizes the widget windows to the given outer size in physical pixels and keeps them above other windows when pinned.
-func arrangeWidget(width, height int, pinned bool) {
+// arrangeWidget resizes the widget windows from the current outer size the page sees (cw, ch) to the one it wants (dw, dh), in CSS pixels, and keeps them above other windows when pinned.
+func arrangeWidget(dw, dh, cw, ch float64, pinned bool) {
 	const (
 		swpNoMove     = 0x0002
 		swpNoSize     = 0x0001
 		swpNoActivate = 0x0010
 	)
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if procSetThreadDpi.Find() == nil {
+		old, _, _ := procSetThreadDpi.Call(^uintptr(3))
+		defer procSetThreadDpi.Call(old)
+	}
 	after := ^uintptr(1)
 	if pinned {
 		after = ^uintptr(0)
@@ -58,9 +66,13 @@ func arrangeWidget(width, height int, pinned bool) {
 		var r rect
 		procGetRect.Call(h, uintptr(unsafe.Pointer(&r)))
 		w, ht := int(r.right-r.left), int(r.bottom-r.top)
-		if width <= 0 || height <= 0 || (abs(w-width) <= 2 && abs(ht-height) <= 2) {
+		width, height := w, ht
+		if dw > 0 && dh > 0 && cw > 0 && ch > 0 {
+			width = int(dw*float64(w)/cw + 0.5)
+			height = int(dh*float64(ht)/ch + 0.5)
+		}
+		if abs(w-width) <= 2 && abs(ht-height) <= 2 {
 			flags |= swpNoSize
-			width, height = w, ht
 		}
 		procSetPos.Call(h, after, 0, 0, uintptr(width), uintptr(height), flags)
 	}

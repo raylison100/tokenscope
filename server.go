@@ -158,9 +158,8 @@ func (s *Server) handleWidget(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if r.Method == http.MethodPost && q.Get("place") == "1" {
 		s.widget.Store(time.Now().Unix())
-		ow, _ := strconv.Atoi(q.Get("ow"))
-		oh, _ := strconv.Atoi(q.Get("oh"))
-		arrangeWidget(ow, oh, q.Get("pin") == "1")
+		f := func(k string) float64 { v, _ := strconv.ParseFloat(q.Get(k), 64); return v }
+		arrangeWidget(f("dw"), f("dh"), f("cw"), f("ch"), q.Get("pin") == "1")
 		writeJSON(w, map[string]any{"open": true, "auto": auto, "native": nativeWidget}, nil)
 		return
 	}

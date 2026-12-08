@@ -56,12 +56,12 @@ function paintPin() {
   $("pin").title = on ? "Fixado por cima das outras janelas: clique para soltar" : "Fixar por cima das outras janelas";
 }
 
-/** Asks the service to size the window to the widget and keep it on top, in physical pixels. */
+/** Asks the service to size the window to the widget and keep it on top; sizes go in CSS pixels, current and wanted. */
 function place() {
-  const dpr = window.devicePixelRatio || 1;
-  const ow = Math.round((300 + (window.outerWidth - window.innerWidth)) * dpr);
-  const oh = Math.round(($("card").offsetHeight + (window.outerHeight - window.innerHeight)) * dpr);
-  fetch(`/api/widget?place=1&ow=${ow}&oh=${oh}&pin=${pinned() ? 1 : 0}`, { method: "POST" }).catch(() => {});
+  const cw = window.outerWidth, ch = window.outerHeight;
+  const dw = 300 + (cw - window.innerWidth);
+  const dh = $("card").offsetHeight + (ch - window.innerHeight);
+  fetch(`/api/widget?place=1&dw=${dw}&dh=${dh}&cw=${cw}&ch=${ch}&pin=${pinned() ? 1 : 0}`, { method: "POST" }).catch(() => {});
 }
 
 /** Resizes a popup, app or pinned window to the height of the widget. */
@@ -162,6 +162,7 @@ $("settings").addEventListener("submit", (e) => {
 });
 $("gear").addEventListener("click", () => ($("settings").hidden ? openSettings() : $("settings").requestSubmit()));
 $("limitsBox").addEventListener("click", () => window.open(location.origin + "/#limits", "_blank"));
+$("openPanel").addEventListener("click", () => window.open(location.origin + "/", "_blank"));
 
 /** Moves the widget into an always-on-top Picture-in-Picture window. */
 async function pin() {
@@ -207,6 +208,9 @@ window.addEventListener("storage", (e) => {
 });
 
 window.addEventListener("pagehide", () => navigator.sendBeacon("/api/widget"));
+
+let resizeTimer;
+window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(fit, 250); });
 
 applyItems();
 refresh();

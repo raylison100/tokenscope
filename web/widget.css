@@ -66,7 +66,13 @@ body {
 .w-meter span { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--bar); transition: width .4s; }
 .w-meter.warn span { background: var(--warn); }
 .w-meter.crit span { background: var(--crit); }
-.w-status { text-align: right; }
+.w-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 6px; border-top: 1px solid var(--border); }
+.w-link {
+  padding: 3px 10px; border: 1px solid var(--accent); border-radius: 6px;
+  background: transparent; color: var(--accent); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.w-link:hover { background: var(--accent); color: var(--surface-1); }
+.w-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .w-settings { display: flex; flex-direction: column; gap: 6px; }
 .w-settings label { display: flex; align-items: center; gap: 8px; font-size: 12px; cursor: pointer; }
