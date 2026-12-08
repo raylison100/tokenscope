@@ -38,7 +38,7 @@ func Install(cfg config) error {
 func Uninstall() error {
 	switch runtime.GOOS {
 	case "windows":
-		_ = exec.Command("taskkill", "/IM", "tokenscope.exe", "/F").Run()
+		stopOthers("tokenscope.exe")
 		return exec.Command("reg", "delete", `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, "/v", "tokenscope", "/f").Run()
 	case "darwin":
 		plist := filepath.Join(os.Getenv("HOME"), "Library", "LaunchAgents", "com.tokenscope.agent.plist")
@@ -76,7 +76,7 @@ func installBinary() (string, error) {
 		return "", err
 	}
 	if runtime.GOOS == "windows" {
-		_ = exec.Command("taskkill", "/IM", name, "/F").Run()
+		stopOthers(name)
 	}
 	in, err := os.Open(self)
 	if err != nil {
@@ -103,10 +103,7 @@ func installWindows(dest string, args []string) error {
 		"/v", "tokenscope", "/t", "REG_SZ", "/d", cmdline, "/f").Run(); err != nil {
 		return fmt.Errorf("não consegui registrar a inicialização: %w", err)
 	}
-	full := append([]string{"--headless", dest}, args...)
-	cmd := exec.Command("conhost.exe", full...)
-	hideWindow(cmd)
-	return cmd.Start()
+	return startDetached(exec.Command(dest, args...))
 }
 
 func installLinux(dest string, args []string) error {
@@ -163,4 +160,9 @@ func installMac(dest string, args []string) error {
 		return err
 	}
 	return exec.Command("launchctl", "load", "-w", path).Run()
+}
+
+// stopOthers ends every running copy of the named executable except the current process.
+func stopOthers(name string) {
+	_ = exec.Command("taskkill", "/F", "/FI", "IMAGENAME eq "+name, "/FI", fmt.Sprintf("PID ne %d", os.Getpid())).Run()
 }
