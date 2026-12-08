@@ -30,7 +30,7 @@ func Install(cfg config) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("Instalado em %s\nPainel: http://%s\n\nPara o Claude Code analisar o próprio consumo, registre o MCP:\n  claude mcp add --scope user tokenscope -- \"%s\" mcp\n", dest, cfg.addr, dest)
+	fmt.Printf("Instalado em %s\nPainel: http://%s\n", dest, cfg.addr)
 	return nil
 }
 
