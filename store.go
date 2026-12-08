@@ -56,6 +56,8 @@ CREATE TABLE IF NOT EXISTS tool_calls (
 	is_error INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_tools_day ON tool_calls(day);
+CREATE INDEX IF NOT EXISTS idx_tools_msg ON tool_calls(msg_key);
+CREATE INDEX IF NOT EXISTS idx_tools_session ON tool_calls(session_id);
 
 CREATE TABLE IF NOT EXISTS sessions (
 	id TEXT PRIMARY KEY,

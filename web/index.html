@@ -11,88 +11,116 @@ document.documentElement.dataset.theme = localStorage.getItem("tokenscope-theme"
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="viz-root">
+<div class="app">
   <header class="top">
-    <div>
+    <div class="brand">
       <h1>Tokenscope</h1>
       <p class="muted">Consumo de tokens do Claude Code nesta máquina</p>
     </div>
+    <nav class="filters" aria-label="Filtros">
+      <div class="seg" role="group" aria-label="Período">
+        <button type="button" data-days="1">Hoje</button>
+        <button type="button" data-days="7">7 dias</button>
+        <button type="button" data-days="30" class="on">30 dias</button>
+        <button type="button" data-days="90">90 dias</button>
+        <button type="button" data-days="0">Tudo</button>
+      </div>
+      <select id="source" aria-label="Origem"><option value="">Todas as origens</option></select>
+      <select id="project" aria-label="Projeto"><option value="">Todos os projetos</option></select>
+    </nav>
     <div class="scan">
       <span id="lastScan" class="muted"></span>
-      <button id="scanBtn" type="button">Ler agora</button>
-      <button id="themeBtn" type="button" aria-label="Trocar tema"></button>
+      <button id="themeBtn" type="button" class="icon" aria-label="Trocar tema"></button>
     </div>
   </header>
 
-  <nav class="filters" aria-label="Filtros">
-    <div class="seg" role="group" aria-label="Período">
-      <button type="button" data-days="1">Hoje</button>
-      <button type="button" data-days="7">7 dias</button>
-      <button type="button" data-days="30" class="on">30 dias</button>
-      <button type="button" data-days="90">90 dias</button>
-      <button type="button" data-days="0">Tudo</button>
-    </div>
-    <label>Origem
-      <select id="source"><option value="">Todas</option></select>
-    </label>
-    <label>Projeto
-      <select id="project"><option value="">Todos</option></select>
-    </label>
+  <nav class="tabs" role="tablist" aria-label="Seções">
+    <button role="tab" data-tab="overview">Visão geral</button>
+    <button role="tab" data-tab="act">Onde agir</button>
+    <button role="tab" data-tab="sessions">Projetos e sessões</button>
+    <button role="tab" data-tab="tools">Ferramentas</button>
+    <button role="tab" data-tab="models">Modelos e agentes</button>
   </nav>
 
-  <section class="kpis" id="kpis" aria-live="polite"></section>
+  <main>
+    <section class="panel" data-panel="overview" role="tabpanel">
+      <div class="kpis" id="kpis"><div class="empty">Carregando os dados...</div></div>
+      <div class="card">
+        <div class="card-head"><h2>Quando você mais gasta</h2><p class="muted">Custo por dia da semana e hora</p></div>
+        <div id="heatmap"></div>
+      </div>
+      <div class="card grow">
+        <div class="card-head row">
+          <div><h2>Custo por dia</h2><p class="muted">Estimado pelo preço de tabela da API, dividido pelo tipo de token</p></div>
+          <button id="dailyTableBtn" type="button" class="ghost">Ver em tabela</button>
+        </div>
+        <div id="legend" class="legend"></div>
+        <div id="daily" class="chart fill"></div>
+        <div id="dailyTable" class="table-wrap fill" hidden></div>
+      </div>
+    </section>
 
-  <section class="card">
-    <div class="card-head">
-      <h2>Custo por dia</h2>
-      <p class="muted">Estimado pelo preço de tabela da API, dividido pelo tipo de token</p>
-    </div>
-    <div id="legend" class="legend"></div>
-    <div id="daily" class="chart"></div>
-    <details>
-      <summary>Ver em tabela</summary>
-      <div id="dailyTable" class="table-wrap"></div>
-    </details>
-  </section>
+    <section class="panel" data-panel="act" role="tabpanel" hidden>
+      <div class="split">
+        <div class="card scroll">
+          <div class="card-head"><h2>O que mais pesa no período</h2><p class="muted">Ordenado pelo valor; cada item diz o que fazer</p></div>
+          <div id="insights"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Custo pelo tamanho do contexto</h2><p class="muted">Quanto maior a conversa enviada em cada resposta, mais caro cada passo</p></div>
+          <div id="buckets"></div>
+          <div class="card-head sub"><h2>Pergunte ao Claude</h2></div>
+          <p class="muted">Registre o MCP e peça ao Claude Code para analisar o seu consumo:</p>
+          <pre class="code">claude mcp add --scope user tokenscope -- tokenscope mcp</pre>
+          <p class="muted">Depois, por exemplo: "use o tokenscope e me diga onde estou gastando mais e o que mudar".</p>
+        </div>
+      </div>
+    </section>
 
-  <div class="grid">
-    <section class="card">
-      <div class="card-head"><h2>Projetos</h2><p class="muted">Pasta em que o Claude estava trabalhando</p></div>
-      <div id="projects"></div>
+    <section class="panel" data-panel="sessions" role="tabpanel" hidden>
+      <div class="split wide-right">
+        <div class="card scroll">
+          <div class="card-head"><h2>Projetos</h2><p class="muted">Pasta em que o Claude estava trabalhando</p></div>
+          <div id="projects"></div>
+        </div>
+        <div class="card scroll">
+          <div class="card-head row">
+            <div><h2 id="sessionsTitle">Sessões mais caras</h2><p class="muted" id="sessionsHint">Clique numa sessão para ver onde ela gastou</p></div>
+            <button id="sessionBack" type="button" class="ghost" hidden>Voltar à lista</button>
+          </div>
+          <div id="sessions" class="table-wrap"></div>
+          <div id="sessionDetail" hidden></div>
+        </div>
+      </div>
     </section>
-    <section class="card">
-      <div class="card-head"><h2>Ferramentas que mais enchem o contexto</h2><p class="muted">Tokens estimados do que cada ferramenta devolveu ao modelo</p></div>
-      <div id="tools"></div>
-    </section>
-    <section class="card">
-      <div class="card-head"><h2>Conversa principal e subagentes</h2><p class="muted">Custo de cada tipo de agente</p></div>
-      <div id="agents"></div>
-    </section>
-    <section class="card">
-      <div class="card-head"><h2>Modelos</h2><p class="muted">Custo por modelo usado</p></div>
-      <div id="models"></div>
-    </section>
-    <section class="card">
-      <div class="card-head"><h2>Servidores MCP</h2><p class="muted">Tokens estimados devolvidos por servidor</p></div>
-      <div id="mcp"></div>
-    </section>
-    <section class="card">
-      <div class="card-head"><h2>Onde o Claude rodou</h2><p class="muted">Terminal, app desktop, extensão ou SDK</p></div>
-      <div id="entrypoints"></div>
-      <div class="card-head sub"><h2>Skills mais chamadas</h2></div>
-      <div id="skills"></div>
-    </section>
-  </div>
 
-  <section class="card">
-    <div class="card-head"><h2>Quando você mais gasta</h2><p class="muted">Custo por dia da semana e hora</p></div>
-    <div id="heatmap"></div>
-  </section>
+    <section class="panel" data-panel="tools" role="tabpanel" hidden>
+      <div class="cols3">
+        <div class="card scroll">
+          <div class="card-head"><h2>Ferramentas</h2><p class="muted">Tokens estimados que cada uma devolveu ao contexto</p></div>
+          <div id="tools"></div>
+        </div>
+        <div class="card scroll">
+          <div class="card-head"><h2>Servidores MCP</h2><p class="muted">Tokens estimados devolvidos por servidor</p></div>
+          <div id="mcp"></div>
+        </div>
+        <div class="card scroll">
+          <div class="card-head"><h2>Skills</h2><p class="muted">Quantas vezes cada skill foi carregada</p></div>
+          <div id="skills"></div>
+        </div>
+      </div>
+    </section>
 
-  <section class="card">
-    <div class="card-head"><h2>Sessões mais caras</h2><p class="muted">Pico de contexto é o maior tamanho de conversa enviado em uma resposta</p></div>
-    <div id="sessions" class="table-wrap"></div>
-  </section>
+    <section class="panel" data-panel="models" role="tabpanel" hidden>
+      <div class="cols2">
+        <div class="card"><div class="card-head"><h2>Modelos</h2><p class="muted">Custo por modelo usado</p></div><div id="models"></div></div>
+        <div class="card"><div class="card-head"><h2>Conversa principal e subagentes</h2><p class="muted">Custo de cada tipo de agente</p></div><div id="agents"></div></div>
+        <div class="card"><div class="card-head"><h2>Esforço</h2><p class="muted">Custo por nível de esforço pedido ao modelo</p></div><div id="efforts"></div></div>
+        <div class="card"><div class="card-head"><h2>Onde o Claude rodou</h2><p class="muted">Terminal, app desktop, extensão ou SDK</p></div><div id="entrypoints"></div></div>
+      </div>
+    </section>
+
+  </main>
 
   <footer class="muted">Os dados ficam só nesta máquina. Custo em dólar pelo preço de tabela da API; em plano de assinatura ele mostra o equivalente, não o que é cobrado.</footer>
 </div>

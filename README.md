@@ -10,25 +10,43 @@ em `http://127.0.0.1:7777`. Nada sai da máquina.
 
 ## O que o painel mostra
 
-- custo estimado por dia, dividido entre leitura de cache, escrita de cache, entrada e saída;
-- projetos, modelos, conversa principal x subagentes, onde rodou (CLI, app, VS Code, SDK);
-- ferramentas e servidores MCP que mais despejam texto no contexto;
-- skills mais chamadas;
-- mapa de calor por dia da semana e hora;
-- sessões mais caras, com o primeiro pedido e o pico de contexto.
+O painel cabe numa tela, separado em abas:
+
+- **Visão geral**: totais do período, mapa de calor de quando você mais gasta (dia da semana
+  x hora) e o custo por dia, dividido entre leitura de cache, escrita de cache, entrada e saída;
+- **Onde agir**: os pontos que mais pesam no período, cada um com o valor e o que fazer, e o
+  custo pelo tamanho do contexto enviado em cada resposta;
+- **Projetos e sessões**: custo por pasta (clique para filtrar) e as sessões mais caras; ao
+  abrir uma sessão, as respostas mais caras, as ferramentas que mais encheram o contexto e o
+  crescimento do contexto;
+- **Ferramentas**: ferramentas, servidores MCP e skills pelo volume que devolveram ao contexto;
+- **Modelos e agentes**: modelo, conversa principal x subagentes, esforço e onde o Claude rodou.
+
+O painel se atualiza sozinho a cada 30 segundos. O ícone de sol e lua troca entre os temas
+Drácula e Light.
 
 O custo é calculado pelo preço de tabela da API. Em plano de assinatura ele mostra o
 equivalente, não o que é cobrado.
 
 ## Instalação
 
-Baixe o binário da sua plataforma na página de releases e rode:
+Windows (PowerShell):
 
-```
-tokenscope install
+```powershell
+irm https://github.com/raylison100/tokenscope/releases/latest/download/install.ps1 | iex
 ```
 
-Isso copia o binário para uma pasta do usuário e registra o início automático:
+Linux e macOS:
+
+```sh
+curl -fsSL https://github.com/raylison100/tokenscope/releases/latest/download/install.sh | sh
+```
+
+Depois abra `http://localhost:7777`.
+
+O script baixa o binário da sua plataforma e roda `tokenscope install`, que copia o binário
+para uma pasta do usuário e registra o início automático. Também dá para baixar o binário
+na página de releases e rodar `tokenscope install` à mão.
 
 | Sistema | Onde fica | Como inicia |
 |---|---|---|
@@ -42,6 +60,30 @@ os de todas as distros WSL (`\\wsl.localhost\<distro>\home\*\.claude`) num paine
 Para tirar: `tokenscope uninstall`. O banco fica em `%APPDATA%\tokenscope`
 (Windows), `~/.config/tokenscope` (Linux) ou `~/Library/Application Support/tokenscope` (macOS).
 
+## Perguntar ao Claude (MCP)
+
+O tokenscope também é um servidor MCP, para o próprio Claude Code analisar o seu consumo e
+propor mudanças. Registre uma vez:
+
+```
+claude mcp add --scope user tokenscope -- tokenscope mcp
+```
+
+No Windows, use o caminho completo que o `tokenscope install` mostra no fim. Depois peça,
+por exemplo: "use o tokenscope e me diga onde estou gastando mais e o que mudar".
+
+Ferramentas expostas:
+
+| Ferramenta | O que devolve |
+|---|---|
+| `where_to_act` | os pontos que mais pesam no período, com valor e ação sugerida |
+| `top_spenders` | ranking por projeto, sessão, modelo, ferramenta, servidor MCP, skill, dia, hora e outros |
+| `session_detail` | onde uma sessão gastou: respostas mais caras, ferramentas e crescimento do contexto |
+| `usage_summary` | totais e divisão do custo no período |
+
+Todas aceitam `days` (padrão 30; 0 para tudo), `project` e `source`. O servidor MCP lê o
+mesmo banco do painel e relê os logs antes de responder.
+
 ## Comandos
 
 ```
@@ -49,6 +91,7 @@ tokenscope            lê os logs a cada minuto e serve o painel
 tokenscope scan       lê os logs uma vez e sai
 tokenscope roots      mostra as pastas encontradas
 tokenscope open       abre o painel no navegador
+tokenscope mcp        servidor MCP por stdio, para o Claude Code
 ```
 
 Opções: `-addr` (padrão `127.0.0.1:7777`), `-interval`, `-data`, `-root rotulo=caminho`
@@ -81,4 +124,4 @@ Valores em dólar por milhão de tokens. Escrita de cache vale 1,25x a entrada (
 go build -o tokenscope .
 ```
 
-Go 1.24 ou mais novo, sem CGO.
+Go 1.26 ou mais novo, sem CGO.

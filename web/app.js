@@ -1,14 +1,17 @@
-const state = { days: 30, source: "", project: "" };
+const state = { days: 30, source: "", project: "", tab: "overview" };
 const SERIES = [
   { key: "cost_cr", tok: "cache_read", label: "Leitura de cache", color: "var(--series-1)" },
   { key: "cost_cw", tok: "cache_write", label: "Escrita de cache", color: "var(--series-2)" },
   { key: "cost_in", tok: "input", label: "Entrada", color: "var(--series-3)" },
   { key: "cost_out", tok: "output", label: "Saída", color: "var(--series-4)" },
 ];
+const BUCKETS = ["Até 100 mil", "100 a 300 mil", "300 a 600 mil", "Acima de 600 mil"];
 const WEEKDAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+const ENTRY = { cli: "Terminal (CLI)", "claude-desktop": "App desktop", "claude-vscode": "VS Code", "sdk-ts": "Agent SDK (TS)", "sdk-py": "Agent SDK (Python)", "sdk-cli": "SDK via CLI" };
 const $ = (id) => document.getElementById(id);
 const nf = new Intl.NumberFormat("pt-BR");
 const usd = (v) => "US$ " + (v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const pct = (v) => ((v || 0) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 0 }) + "%";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 function tokens(v) {
@@ -46,8 +49,7 @@ const tip = $("tip");
 function showTip(ev, html) {
   tip.innerHTML = html;
   tip.hidden = false;
-  const pad = 14;
-  const w = tip.offsetWidth, h = tip.offsetHeight;
+  const pad = 14, w = tip.offsetWidth, h = tip.offsetHeight;
   let x = ev.clientX + pad, y = ev.clientY + pad;
   if (x + w > innerWidth - 8) x = ev.clientX - w - pad;
   if (y + h > innerHeight - 8) y = ev.clientY - h - pad;
@@ -56,13 +58,24 @@ function showTip(ev, html) {
 }
 function hideTip() { tip.hidden = true; }
 function bindTip(el, html) {
-  el.addEventListener("mousemove", (e) => showTip(e, html));
+  el.addEventListener("mousemove", (e) => showTip(e, typeof html === "function" ? html() : html));
   el.addEventListener("mouseleave", hideTip);
 }
-
 function tipRows(rows) {
   return rows.map(([k, v, color]) =>
     `<div class="row"><span>${color ? `<span class="sw" style="background:${color}"></span>` : ""}${esc(k)}</span><span>${esc(v)}</span></div>`).join("");
+}
+const costTip = (name, it) => `<b>${esc(name)}</b>` +
+  tipRows(SERIES.slice().reverse().map((s) => [s.label, `${usd(it[s.key])} · ${tokens(it[s.tok])}`, s.color])) +
+  tipRows([["Total", usd(it.cost)]]);
+
+function shortPath(p) {
+  const parts = String(p).split("/").filter(Boolean);
+  return parts.length <= 2 ? p : parts.slice(-2).join("/");
+}
+function toolName(t) {
+  if (!t.startsWith("mcp__")) return t;
+  return t.slice(5).replace(/^plugin_[^_]+_/, "").replace("__", ": ");
 }
 
 async function loadFilters() {
@@ -80,36 +93,21 @@ async function loadFilters() {
   };
   fill($("source"), f.sources, "source", (s) => `${s.source} (${nf.format(s.messages)} respostas)`);
   fill($("project"), f.projects, "project", (p) => `${shortPath(p.project)}  ·  ${usd(p.cost)}`);
-  $("lastScan").textContent = f.last_scan ? "Última leitura: " + new Date(f.last_scan).toLocaleTimeString("pt-BR") : "Ainda lendo os logs...";
-}
-
-function toolName(t) {
-  if (!t.startsWith("mcp__")) return t;
-  const rest = t.slice(5).replace(/^plugin_[^_]+_/, "");
-  return rest.replace("__", ": ");
-}
-
-function shortPath(p) {
-  const parts = String(p).split("/").filter(Boolean);
-  return parts.length <= 2 ? p : parts.slice(-2).join("/");
+  $("lastScan").textContent = f.last_scan ? "Atualizado às " + new Date(f.last_scan).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "Lendo os logs...";
 }
 
 function renderKpis(t) {
   const total = (t.input || 0) + (t.output || 0) + (t.cache_write || 0) + (t.cache_read || 0);
-  const cacheShare = total ? (t.cache_read / total) * 100 : 0;
   const items = [
     ["Custo estimado", usd(t.cost), "preço de tabela da API"],
     ["Tokens processados", tokens(total), `${nf.format(t.messages || 0)} respostas do modelo`],
-    ["Gerados pelo modelo", tokens(t.output), "tokens de saída, raciocínio incluso"],
-    ["Vieram do cache", cacheShare.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%", "dos tokens processados"],
+    ["Gerados pelo modelo", tokens(t.output), "saída, raciocínio incluso"],
+    ["Vieram do cache", pct(total ? t.cache_read / total : 0), "dos tokens processados"],
     ["Sessões", nf.format(t.sessions || 0), "conversas com o Claude"],
     ["Contexto médio", tokens(t.avg_context), "tokens enviados por resposta"],
   ];
   $("kpis").innerHTML = items.map(([l, v, h]) =>
     `<div class="kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="hint">${h}</div></div>`).join("");
-}
-
-function renderLegend(t) {
   $("legend").innerHTML = SERIES.map((s) =>
     `<span class="item"><span class="sw" style="background:${s.color}"></span>${s.label} <span class="v">${usd(t[s.key])} · ${tokens(t[s.tok])}</span></span>`).join("");
 }
@@ -124,7 +122,6 @@ function niceMax(v) {
 function fillDays(daily) {
   if (!daily.length) return [];
   const map = new Map(daily.map((d) => [d.day, d]));
-  const out = [];
   const start = new Date(daily[0].day + "T12:00:00");
   const end = new Date(daily[daily.length - 1].day + "T12:00:00");
   if (state.days > 0) {
@@ -133,6 +130,7 @@ function fillDays(daily) {
     const e = new Date(); e.setHours(12);
     if (e > end) end.setTime(e.getTime());
   }
+  const out = [];
   for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
     const k = localDay(d);
     out.push(map.get(k) || { day: k });
@@ -142,14 +140,15 @@ function fillDays(daily) {
 
 function renderDaily(daily) {
   const el = $("daily");
+  if (el.offsetParent === null) return;
   const days = fillDays(daily);
   if (!days.length) { el.innerHTML = `<div class="empty">Sem uso no período.</div>`; return; }
-  const W = Math.max(el.clientWidth, 320), H = 260;
-  const m = { t: 10, r: 8, b: 26, l: 64 };
+  const W = Math.max(el.clientWidth, 320), H = Math.max(el.clientHeight - 4, 220);
+  const m = { t: 10, r: 8, b: 26, l: 70 };
   const iw = W - m.l - m.r, ih = H - m.t - m.b;
   const max = niceMax(Math.max(...days.map((d) => d.cost || 0)));
   const step = iw / days.length;
-  const bw = Math.max(2, Math.min(28, step * 0.7));
+  const bw = Math.max(2, Math.min(32, step * 0.7));
   const y = (v) => m.t + ih - (v / max) * ih;
   let svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Custo por dia">`;
   for (let i = 0; i <= 4; i++) {
@@ -175,13 +174,12 @@ function renderDaily(daily) {
         : `<rect x="${x}" y="${y0 - h}" width="${bw}" height="${h}" fill="${s.color}"/>`;
     });
     if (i % every === 0) {
-      const [yy, mm, dd] = d.day.split("-");
+      const [, mm, dd] = d.day.split("-");
       svg += `<text class="axis" x="${x + bw / 2}" y="${H - 8}" text-anchor="middle">${dd}/${mm}</text>`;
     }
     svg += `<rect class="hit" data-i="${i}" x="${m.l + i * step}" y="${m.t}" width="${step}" height="${ih}"/>`;
   });
-  svg += `</svg>`;
-  el.innerHTML = svg;
+  el.innerHTML = svg + `</svg>`;
   el.querySelectorAll(".hit").forEach((r) => {
     const d = days[+r.dataset.i];
     const [yy, mm, dd] = d.day.split("-");
@@ -203,13 +201,44 @@ function renderBars(id, items, opt) {
     `<span class="track"><span class="fill" style="display:block;width:${(opt.value(it) / max) * 100}%"></span></span>` +
     `<span class="val">${opt.fmt(it)}${opt.sub ? `<small>${opt.sub(it)}</small>` : ""}</span></div>`).join("") + `</div>`;
   if (opt.tip) el.querySelectorAll(".bar-row").forEach((r) => bindTip(r, opt.tip(items[+r.dataset.i])));
+  if (opt.click) el.querySelectorAll(".bar-row").forEach((r) => {
+    r.classList.add("clickable");
+    r.addEventListener("click", () => { hideTip(); opt.click(items[+r.dataset.i]); });
+  });
 }
 
-const costTip = (name, it) => `<b>${esc(name)}</b>` +
-  tipRows(SERIES.slice().reverse().map((s) => [s.label, `${usd(it[s.key])} · ${tokens(it[s.tok])}`, s.color])) +
-  tipRows([["Total", usd(it.cost)]]);
+function filterProject(p) {
+  state.project = p;
+  $("project").value = p;
+  showSessionList(true);
+  load();
+}
 
-const ENTRY = { cli: "Terminal (CLI)", "claude-desktop": "App desktop", "claude-vscode": "VS Code", "sdk-ts": "Agent SDK (TS)", "sdk-py": "Agent SDK (Python)", "sdk-cli": "SDK via CLI" };
+function renderInsights(list, total) {
+  const el = $("insights");
+  if (!list.length) { el.innerHTML = `<div class="empty">Nenhum padrão chama atenção no período.</div>`; return; }
+  el.innerHTML = list.map((i) => `<article class="insight">
+      <div class="ihead"><h3>${esc(i.title)}</h3>
+        ${i.cost_usd ? `<span class="amount">${usd(i.cost_usd)}<small>${pct(i.share)} do total</small></span>` : ""}</div>
+      ${i.cost_usd ? `<div class="meter"><span style="width:${Math.min(100, i.share * 100)}%"></span></div>` : ""}
+      <p class="why">${esc(i.detail)}</p>
+      ${i.saving_usd ? `<p><b>Economia possível:</b> ${usd(i.saving_usd)}</p>` : ""}
+      <p class="do"><b>O que fazer:</b> ${esc(i.action)}</p>
+    </article>`).join("");
+  const n = document.querySelector('[data-tab="act"]');
+  n.innerHTML = `Onde agir${list.length ? `<span class="badge">${list.length}</span>` : ""}`;
+}
+
+function renderBuckets(rows) {
+  const items = [0, 1, 2, 3].map((b) => rows.find((r) => r.bucket === b) || { bucket: b, cost: 0, messages: 0 });
+  const total = items.reduce((a, b) => a + (b.cost || 0), 0) || 1;
+  renderBars("buckets", items, {
+    label: (b) => BUCKETS[b.bucket] + " tokens", value: (b) => b.cost || 0, fmt: (b) => usd(b.cost),
+    sub: (b) => `${pct((b.cost || 0) / total)} · ${nf.format(b.messages)} respostas`,
+    tip: (b) => `<b>${BUCKETS[b.bucket]} tokens de contexto</b>` + tipRows([["Custo", usd(b.cost)], ["Respostas", nf.format(b.messages)],
+      ["Custo médio por resposta", usd(b.messages ? b.cost / b.messages : 0)]]),
+  });
+}
 
 function renderHeatmap(cells) {
   const grid = Array.from({ length: 7 }, () => Array(24).fill(null));
@@ -219,8 +248,7 @@ function renderHeatmap(cells) {
   const cuts = [1, 2, 3, 4, 5, 6].map((i) => q(i / 7));
   const level = (v) => { let l = 1; for (const c of cuts) if (v > c) l++; return l; };
   let html = `<div class="heat"><span></span>` + Array.from({ length: 24 }, (_, h) => `<span class="h">${h % 3 === 0 ? h + "h" : ""}</span>`).join("");
-  const order = [1, 2, 3, 4, 5, 6, 0];
-  for (const wd of order) {
+  for (const wd of [1, 2, 3, 4, 5, 6, 0]) {
     html += `<span class="d">${WEEKDAYS[wd]}</span>`;
     for (let h = 0; h < 24; h++) {
       const c = grid[wd][h];
@@ -237,13 +265,66 @@ function renderHeatmap(cells) {
   });
 }
 
+const dt = (s) => new Date(s * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
 function renderSessions(list) {
   if (!list.length) { $("sessions").innerHTML = `<div class="empty">Nada no período.</div>`; return; }
-  const dt = (s) => new Date(s * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   $("sessions").innerHTML = `<table><thead><tr><th>Sessão</th><th>Projeto</th><th>Início</th><th class="r">Respostas</th><th class="r">Pico de contexto</th><th class="r">Custo</th></tr></thead><tbody>` +
-    list.map((s) => `<tr><td><div class="prompt">${esc(s.prompt || "(sem texto inicial)")}</div><div class="meta">${esc(s.session_id.slice(0, 8))}${s.branch && s.branch !== "HEAD" ? " · " + esc(s.branch) : ""}</div></td>` +
+    list.map((s) => `<tr class="clickable" data-id="${esc(s.session_id)}"><td><div class="prompt">${esc(s.prompt || "(sem texto inicial)")}</div><div class="meta">${esc(s.session_id.slice(0, 8))}${s.branch && s.branch !== "HEAD" ? " · " + esc(s.branch) : ""}</div></td>` +
       `<td title="${esc(s.project)}">${esc(shortPath(s.project))}</td><td>${dt(s.started)}</td><td class="r">${nf.format(s.messages)}</td>` +
       `<td class="r">${tokens(s.peak_context)}</td><td class="r">${usd(s.cost)}</td></tr>`).join("") + `</tbody></table>`;
+  $("sessions").querySelectorAll("tr.clickable").forEach((tr) => tr.addEventListener("click", () => openSession(tr.dataset.id)));
+}
+
+function showSessionList(list) {
+  $("sessions").hidden = !list;
+  $("sessionDetail").hidden = list;
+  $("sessionBack").hidden = list;
+  $("sessionsTitle").textContent = list ? "Sessões mais caras" : "Onde a sessão gastou";
+  $("sessionsHint").textContent = list ? "Clique numa sessão para ver onde ela gastou" : "Respostas mais caras, ferramentas e crescimento do contexto";
+}
+
+function spark(points) {
+  if (points.length < 2) return "";
+  const W = Math.max($("sessionDetail").clientWidth, 300), H = 90, max = Math.max(...points.map((p) => p.context)) || 1, last = points[points.length - 1].response;
+  const xy = points.map((p) => [8 + ((p.response - 1) / Math.max(1, last - 1)) * (W - 16), 8 + (1 - p.context / max) * (H - 24)]);
+  const line = xy.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ");
+  return `<svg class="spark" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Crescimento do contexto">
+    <path class="area" d="${line} L${xy[xy.length - 1][0]},${H - 16} L${xy[0][0]},${H - 16} Z"/><path class="line" d="${line}"/>
+    <text x="8" y="${H - 2}">resposta 1</text><text x="${W - 8}" y="${H - 2}" text-anchor="end">resposta ${last} · pico ${tokens(max)}</text></svg>`;
+}
+
+async function openSession(id) {
+  showSessionList(false);
+  const el = $("sessionDetail");
+  el.innerHTML = `<div class="empty">Carregando...</div>`;
+  try {
+    const d = await getJSON("/api/session?id=" + encodeURIComponent(id));
+    const s = d.summary[0] || {};
+    const mins = Math.round(((s.ended || 0) - (s.started || 0)) / 60);
+    const span = mins < 120 ? `${mins} min` : mins < 2880 ? `${Math.round(mins / 60)} h` : `${Math.round(mins / 1440)} dias`;
+    el.innerHTML = `<div class="sd-prompt">${esc(s.first_prompt || "(sem texto inicial)")}<div class="meta muted">${esc(s.project)} · ${dt(s.started)} · aberta por ${span}</div></div>
+      <div class="sd-grid">
+        <div class="kpi"><div class="label">Custo</div><div class="value">${usd(s.cost)}</div></div>
+        <div class="kpi"><div class="label">Respostas</div><div class="value">${nf.format(s.responses)}</div></div>
+        <div class="kpi"><div class="label">Pico de contexto</div><div class="value">${tokens(s.peak_context)}</div></div>
+        <div class="kpi"><div class="label">Releitura do contexto</div><div class="value">${usd(s.cost_cr)}</div></div>
+        <div class="kpi"><div class="label">Subagentes</div><div class="value">${usd(s.subagent_cost)}</div></div>
+        <div class="kpi"><div class="label">Compactações</div><div class="value">${nf.format(d.compactions_or_resets)}</div></div>
+      </div>
+      <h2>Crescimento do contexto</h2>${spark(d.context_growth)}
+      <h2>Ferramentas que mais encheram o contexto</h2><div id="sdTools"></div>
+      <h2 style="margin-top:14px">Respostas mais caras</h2>
+      <table><thead><tr><th>Quando</th><th>Ferramentas chamadas</th><th class="r">Contexto</th><th class="r">Escrita de cache</th><th class="r">Custo</th></tr></thead><tbody>` +
+      d.costliest_responses.map((r) => `<tr><td>${esc(r.at.slice(5, 16))}${r.sidechain ? ' <span class="muted">(subagente)</span>' : ""}</td><td>${esc((r.tools_called || "").split(", ").map(toolName).join(", ") || "-")}</td>` +
+        `<td class="r">${tokens(r.context)}</td><td class="r">${tokens(r.cache_write)}</td><td class="r">${usd(r.cost)}</td></tr>`).join("") + `</tbody></table>`;
+    renderBars("sdTools", d.tools, {
+      label: (t) => toolName(t.tool), title: (t) => t.tool, value: (t) => t.result_tokens_est || 0, fmt: (t) => tokens(t.result_tokens_est),
+      sub: (t) => `${nf.format(t.calls)} chamadas · maior ${tokens(t.largest_result_tokens_est)}`,
+    });
+  } catch (e) {
+    el.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+  }
 }
 
 let last = null;
@@ -252,33 +333,39 @@ async function load() {
   last = o;
   const t = o.totals[0] || {};
   renderKpis(t);
-  renderLegend(t);
   renderDaily(o.daily);
+  renderInsights(o.insights || [], t.cost);
+  renderBuckets(o.context_buckets || []);
   renderBars("projects", o.projects, {
     label: (p) => shortPath(p.project), title: (p) => p.project, value: (p) => p.cost, fmt: (p) => usd(p.cost),
-    sub: (p) => `${nf.format(p.sessions)} sessões`, tip: (p) => costTip(p.project, p),
+    sub: (p) => `${nf.format(p.sessions)} sessões`, tip: (p) => costTip(p.project, p) + `<div class="row"><span>Clique para filtrar</span></div>`,
+    click: (p) => filterProject(state.project === p.project ? "" : p.project),
   });
+  renderSessions(o.sessions);
   renderBars("tools", o.tools, {
     label: (t) => toolName(t.tool), title: (t) => t.tool, value: (t) => t.result_chars, fmt: (t) => tokens(t.result_chars / 4),
     sub: (t) => `${nf.format(t.calls)} chamadas`,
     tip: (t) => `<b>${esc(t.tool)}</b>` + tipRows([["Chamadas", nf.format(t.calls)], ["Tokens devolvidos (estim.)", tokens(t.result_chars / 4)],
       ["Média por chamada", tokens(t.result_chars / 4 / t.calls)], ["Erros", nf.format(t.errors)]]),
   });
-  renderBars("agents", o.agents, {
-    label: (a) => a.agent, value: (a) => a.cost, fmt: (a) => usd(a.cost), sub: (a) => `${nf.format(a.messages)} respostas`, tip: (a) => costTip(a.agent, a),
+  renderBars("mcp", o.mcp, {
+    label: (m) => m.server.replace(/^plugin_[^_]+_/, ""), title: (m) => m.server, value: (m) => m.result_chars,
+    fmt: (m) => tokens(m.result_chars / 4), sub: (m) => `${nf.format(m.calls)} chamadas`,
   });
+  renderBars("skills", o.skills, { label: (s) => s.skill, value: (s) => s.calls, fmt: (s) => nf.format(s.calls) + " vezes" });
   renderBars("models", o.models, {
     label: (m) => m.model, value: (m) => m.cost, fmt: (m) => usd(m.cost), sub: (m) => `${nf.format(m.messages)} respostas`, tip: (m) => costTip(m.model, m),
   });
-  renderBars("mcp", o.mcp, {
-    label: (m) => m.server.replace(/^plugin_[^_]+_/, ""), title: (m) => m.server, value: (m) => m.result_chars, fmt: (m) => tokens(m.result_chars / 4), sub: (m) => `${nf.format(m.calls)} chamadas`,
+  renderBars("agents", o.agents, {
+    label: (a) => a.agent, value: (a) => a.cost, fmt: (a) => usd(a.cost), sub: (a) => `${nf.format(a.messages)} respostas`, tip: (a) => costTip(a.agent, a),
+  });
+  renderBars("efforts", o.efforts, {
+    label: (e) => e.effort, value: (e) => e.cost, fmt: (e) => usd(e.cost), sub: (e) => `${nf.format(e.messages)} respostas`, tip: (e) => costTip(e.effort, e),
   });
   renderBars("entrypoints", o.entrypoints, {
     label: (e) => ENTRY[e.entrypoint] || e.entrypoint, value: (e) => e.cost, fmt: (e) => usd(e.cost), tip: (e) => costTip(ENTRY[e.entrypoint] || e.entrypoint, e),
   });
-  renderBars("skills", o.skills, { label: (s) => s.skill, value: (s) => s.calls, fmt: (s) => nf.format(s.calls) + " vezes" });
   renderHeatmap(o.heatmap);
-  renderSessions(o.sessions);
 }
 
 async function refresh() {
@@ -286,6 +373,16 @@ async function refresh() {
   catch (e) { $("kpis").innerHTML = `<div class="empty">Não consegui carregar os dados: ${esc(e.message)}</div>`; }
 }
 
+function selectTab(name) {
+  if (!document.querySelector(`[data-panel="${name}"]`)) name = "overview";
+  state.tab = name;
+  document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
+  document.querySelectorAll(".panel").forEach((p) => { p.hidden = p.dataset.panel !== name; });
+  if (name === "overview" && last) requestAnimationFrame(() => renderDaily(last.daily));
+}
+
+document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => { location.hash = b.dataset.tab; }));
+addEventListener("hashchange", () => selectTab(location.hash.slice(1)));
 document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => {
   document.querySelectorAll(".seg button").forEach((x) => x.classList.toggle("on", x === b));
   state.days = +b.dataset.days;
@@ -293,14 +390,22 @@ document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("clic
 }));
 $("source").addEventListener("change", (e) => { state.source = e.target.value; load(); });
 $("project").addEventListener("change", (e) => { state.project = e.target.value; load(); });
-$("scanBtn").addEventListener("click", async () => {
-  const b = $("scanBtn");
-  b.disabled = true; b.textContent = "Lendo...";
-  try { await getJSON("/api/scan", { method: "POST" }); await refresh(); }
-  finally { b.disabled = false; b.textContent = "Ler agora"; }
+$("sessionBack").addEventListener("click", () => showSessionList(true));
+$("dailyTableBtn").addEventListener("click", () => {
+  const show = $("dailyTable").hidden;
+  $("dailyTable").hidden = !show;
+  $("daily").hidden = show;
+  $("dailyTableBtn").textContent = show ? "Ver gráfico" : "Ver em tabela";
+  if (!show && last) requestAnimationFrame(() => renderDaily(last.daily));
 });
+
+const SUN = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const MOON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+
 function paintThemeButton() {
-  $("themeBtn").textContent = document.documentElement.dataset.theme === "light" ? "Tema: Light" : "Tema: Drácula";
+  const light = document.documentElement.dataset.theme === "light";
+  $("themeBtn").innerHTML = light ? MOON : SUN;
+  $("themeBtn").title = light ? "Usar tema Drácula" : "Usar tema Light";
 }
 $("themeBtn").addEventListener("click", () => {
   const next = document.documentElement.dataset.theme === "light" ? "dracula" : "light";
@@ -310,13 +415,20 @@ $("themeBtn").addEventListener("click", () => {
 });
 paintThemeButton();
 
-let rt, lastW = 0;
+let rt, lastSize = "";
 new ResizeObserver(() => {
-  const w = $("daily").clientWidth;
-  if (w === lastW) return;
-  lastW = w;
+  const el = $("daily");
+  const size = el.clientWidth + "x" + el.clientHeight;
+  if (size === lastSize) return;
+  lastSize = size;
   clearTimeout(rt);
   rt = setTimeout(() => last && renderDaily(last.daily), 120);
 }).observe($("daily"));
-setInterval(refresh, 60000);
+
+selectTab(location.hash.slice(1) || "overview");
+setInterval(async () => {
+  if (document.hidden) return;
+  try { await getJSON("/api/scan", { method: "POST" }); } catch {}
+  refresh();
+}, 30000);
 refresh();

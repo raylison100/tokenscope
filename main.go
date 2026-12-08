@@ -55,6 +55,8 @@ func main() {
 		for _, r := range DiscoverRoots(cfg.roots) {
 			fmt.Printf("%-16s %s\n", r.Label, r.Path)
 		}
+	case "mcp":
+		err = runMCP(cfg)
 	case "install":
 		err = Install(cfg)
 	case "uninstall":
@@ -82,6 +84,7 @@ Comandos:
   serve      lê os logs continuamente e serve o painel (padrão)
   scan       lê os logs uma vez e sai
   roots      mostra as pastas de logs encontradas
+  mcp        servidor MCP (stdio) para o Claude analisar o próprio consumo
   install    instala para iniciar junto com o sistema
   uninstall  remove a inicialização automática
   open       abre o painel no navegador
@@ -102,6 +105,7 @@ func setup(cfg config) (*Scanner, []Root, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	pricing = p
 	if err := Reprice(db, p); err != nil {
 		return nil, nil, err
 	}
