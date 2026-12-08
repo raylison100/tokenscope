@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "tokenscope": {
+      "command": "${CLAUDE_PLUGIN_DATA}/tokenscope",
+      "args": ["mcp"]
+    }
+  }
+}

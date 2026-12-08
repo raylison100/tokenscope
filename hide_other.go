@@ -2,9 +2,15 @@
 
 package main
 
-import "os/exec"
+import (
+	"os/exec"
+	"syscall"
+)
 
 func hideWindow(cmd *exec.Cmd) {}
 
-// startDetached starts cmd without waiting for it.
-func startDetached(cmd *exec.Cmd) error { return cmd.Start() }
+// startDetached starts cmd in its own session, so it keeps running after the caller exits.
+func startDetached(cmd *exec.Cmd) error {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	return cmd.Start()
+}

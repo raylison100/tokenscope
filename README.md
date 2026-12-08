@@ -30,6 +30,53 @@ equivalente, não o que é cobrado.
 
 ## Instalação
 
+Há três jeitos de usar. Os três leem os mesmos logs e o mesmo banco, então dá para combinar.
+
+### 1. Plugin do Claude Code (recomendado)
+
+Dentro do Claude Code:
+
+```
+/plugin install tokenscope --marketplace raylison100/tokenscope
+```
+
+Em versões mais antigas do Claude Code, em dois passos:
+
+```
+/plugin marketplace add raylison100/tokenscope
+/plugin install tokenscope@tokenscope
+```
+
+Na próxima sessão o plugin baixa o tokenscope da sua plataforma, inicia o serviço em segundo
+plano e registra o MCP sozinho. Ele traz três comandos:
+
+| Comando | O que faz |
+|---|---|
+| `/tokenscope:gasto [dias]` | o Claude resume o gasto e diz os três pontos que mais pesam |
+| `/tokenscope:painel` | abre o painel completo no navegador |
+| `/tokenscope:barra` | mostra na barra de status o gasto de hoje, o da sessão e o uso do contexto |
+
+No Windows, o plugin usa o Git Bash que o Claude Code já usa. Para atualizar:
+`/plugin update tokenscope@tokenscope`.
+
+### 2. Extensão do Chrome
+
+Um ícone na barra do navegador com o gasto de hoje e, ao clicar, os totais de hoje, 7 e 30 dias
+e os pontos que mais pesam, com um botão para o painel completo. Ela lê o serviço local, então
+precisa do plugin (opção 1) ou do serviço instalado (opção 3).
+
+Enquanto ela não está na Chrome Web Store:
+
+1. baixe `tokenscope-chrome.zip` na [página de releases](https://github.com/raylison100/tokenscope/releases/latest) e descompacte numa pasta;
+2. abra `chrome://extensions` e ligue o **Modo do desenvolvedor**;
+3. clique em **Carregar sem compactação** e escolha a pasta.
+
+Funciona também no Edge, no Brave e nos outros navegadores baseados no Chromium.
+
+### 3. Serviço instalado direto
+
+Para quem não quer plugin, ou quer o serviço rodando mesmo sem o Claude Code aberto.
+
 Windows (PowerShell):
 
 ```powershell
@@ -63,7 +110,8 @@ Para tirar: `tokenscope uninstall`. O banco fica em `%APPDATA%\tokenscope`
 ## Perguntar ao Claude (MCP)
 
 O tokenscope também é um servidor MCP, para o próprio Claude Code analisar o seu consumo e
-propor mudanças. Registre uma vez:
+propor mudanças. Com o plugin, ele já vem registrado. Com o serviço instalado direto, registre
+uma vez:
 
 ```
 claude mcp add --scope user tokenscope -- tokenscope mcp
@@ -90,7 +138,9 @@ mesmo banco do painel e relê os logs antes de responder.
 tokenscope            lê os logs a cada minuto e serve o painel
 tokenscope scan       lê os logs uma vez e sai
 tokenscope roots      mostra as pastas encontradas
-tokenscope open       abre o painel no navegador
+tokenscope open       abre o painel no navegador (inicia o serviço se preciso)
+tokenscope start      inicia o serviço em segundo plano, se ainda não estiver rodando
+tokenscope statusline linha para a barra de status do Claude Code
 tokenscope mcp        servidor MCP por stdio, para o Claude Code
 ```
 

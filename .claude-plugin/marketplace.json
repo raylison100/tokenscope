@@ -1,0 +1,17 @@
+{
+  "name": "tokenscope",
+  "owner": {
+    "name": "raylison100"
+  },
+  "metadata": {
+    "description": "Monitor local do consumo de tokens do Claude Code."
+  },
+  "plugins": [
+    {
+      "name": "tokenscope",
+      "source": "./plugin",
+      "description": "Mostra quanto o Claude Code gasta, onde e com o quê, e deixa o próprio Claude analisar o consumo pelo MCP.",
+      "category": "productivity"
+    }
+  ]
+}

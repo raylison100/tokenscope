@@ -62,7 +62,13 @@ func main() {
 	case "uninstall":
 		err = Uninstall()
 	case "open":
-		err = openBrowser("http://" + cfg.addr)
+		if err = runStart(cfg); err == nil {
+			err = openBrowser("http://" + cfg.addr)
+		}
+	case "start":
+		err = runStart(cfg)
+	case "statusline":
+		err = runStatusline(cfg, os.Stdin, os.Stdout)
 	case "version":
 		fmt.Println(version)
 	default:
@@ -87,7 +93,9 @@ Comandos:
   mcp        servidor MCP (stdio) para o Claude analisar o próprio consumo
   install    instala para iniciar junto com o sistema
   uninstall  remove a inicialização automática
-  open       abre o painel no navegador
+  open       abre o painel no navegador (inicia o serviço se preciso)
+  start      inicia o serviço em segundo plano, se ainda não estiver rodando
+  statusline linha para a barra de status do Claude Code (lê o JSON da entrada)
   version    mostra a versão
 
 Opções:

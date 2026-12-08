@@ -29,6 +29,14 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Conferir versões
+        run: |
+          plugin="v$(jq -r .version plugin/.claude-plugin/plugin.json)"
+          ext="v$(jq -r .version extension/manifest.json)"
+          if [ "$plugin" != "$GITHUB_REF_NAME" ] || [ "$ext" != "$GITHUB_REF_NAME" ]; then
+            echo "A tag $GITHUB_REF_NAME não bate com o plugin ($plugin) ou a extensão ($ext)."
+            exit 1
+          fi
       - name: Compilar
         env:
           CGO_ENABLED: '0'
@@ -41,6 +49,7 @@ jobs:
               -o "dist/tokenscope_${os}_${arch}${ext}" .
           done
           cp scripts/install.sh scripts/install.ps1 dist/
+          (cd extension && zip -qr ../dist/tokenscope-chrome.zip .)
           (cd dist && sha256sum * > checksums.txt)
       - name: Publicar
         env:

@@ -1,0 +1,17 @@
+{
+  "description": "Baixa o tokenscope da versão do plugin e inicia o serviço em segundo plano.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/ensure.sh\"",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
+  }
+}
