@@ -143,7 +143,7 @@ function renderDaily(daily) {
   if (el.offsetParent === null) return;
   const days = fillDays(daily);
   if (!days.length) { el.innerHTML = `<div class="empty">Sem uso no período.</div>`; return; }
-  const W = Math.max(el.clientWidth, 320), H = Math.max(el.clientHeight - 4, 220);
+  const W = Math.max(el.clientWidth, 320), H = Math.max(el.clientHeight - 4, 140);
   const m = { t: 10, r: 8, b: 26, l: 70 };
   const iw = W - m.l - m.r, ih = H - m.t - m.b;
   const max = niceMax(Math.max(...days.map((d) => d.cost || 0)));

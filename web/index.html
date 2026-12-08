@@ -8,39 +8,42 @@
 document.documentElement.dataset.theme = localStorage.getItem("tokenscope-theme") ||
   (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dracula");
 </script>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div class="app">
   <header class="top">
     <div class="brand">
+      <img src="icon.svg" alt="" width="30" height="30">
       <h1>Tokenscope</h1>
-      <p class="muted">Consumo de tokens do Claude Code nesta máquina</p>
     </div>
+    <div class="status">
+      <span id="lastScan"></span>
+      <button id="themeBtn" type="button" class="icon" aria-label="Trocar tema"></button>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <nav class="tabs" role="tablist" aria-label="Seções">
+      <button role="tab" data-tab="overview">Visão geral</button>
+      <button role="tab" data-tab="act">Onde agir</button>
+      <button role="tab" data-tab="sessions">Projetos e sessões</button>
+      <button role="tab" data-tab="tools">Ferramentas</button>
+      <button role="tab" data-tab="models">Modelos e agentes</button>
+    </nav>
     <nav class="filters" aria-label="Filtros">
       <div class="seg" role="group" aria-label="Período">
         <button type="button" data-days="1">Hoje</button>
-        <button type="button" data-days="7">7 dias</button>
-        <button type="button" data-days="30" class="on">30 dias</button>
-        <button type="button" data-days="90">90 dias</button>
+        <button type="button" data-days="7" title="Últimos 7 dias">7d</button>
+        <button type="button" data-days="30" class="on" title="Últimos 30 dias">30d</button>
+        <button type="button" data-days="90" title="Últimos 90 dias">90d</button>
         <button type="button" data-days="0">Tudo</button>
       </div>
       <select id="source" aria-label="Origem"><option value="">Todas as origens</option></select>
       <select id="project" aria-label="Projeto"><option value="">Todos os projetos</option></select>
     </nav>
-    <div class="scan">
-      <span id="lastScan" class="muted"></span>
-      <button id="themeBtn" type="button" class="icon" aria-label="Trocar tema"></button>
-    </div>
-  </header>
-
-  <nav class="tabs" role="tablist" aria-label="Seções">
-    <button role="tab" data-tab="overview">Visão geral</button>
-    <button role="tab" data-tab="act">Onde agir</button>
-    <button role="tab" data-tab="sessions">Projetos e sessões</button>
-    <button role="tab" data-tab="tools">Ferramentas</button>
-    <button role="tab" data-tab="models">Modelos e agentes</button>
-  </nav>
+  </div>
 
   <main>
     <section class="panel" data-panel="overview" role="tabpanel">
