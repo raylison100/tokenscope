@@ -6,7 +6,9 @@ const hhmm = (ts) => new Date(ts * 1000).toLocaleTimeString("pt-BR", { hour: "2-
 const ITEMS_KEY = "tokenscope-widget-items";
 const DEFAULT_ITEMS = ["five", "week", "today"];
 const popup = !window.menubar.visible;
+const PIN_KEY = "tokenscope-widget-pin";
 let pipWindow = null;
+let native = false;
 
 document.documentElement.dataset.theme = localStorage.getItem("tokenscope-theme") || "dracula";
 
@@ -41,9 +43,31 @@ function applyItems() {
   fit();
 }
 
+/** Reports whether the user wants the widget kept above other windows. */
+function pinned() { return localStorage.getItem(PIN_KEY) !== "0"; }
+
+/** Shows the pin button state when the service manages the window. */
+function paintPin() {
+  if (!native) return;
+  const on = pinned();
+  $("pin").hidden = false;
+  $("pin").classList.toggle("on", on);
+  $("pin").setAttribute("aria-pressed", String(on));
+  $("pin").title = on ? "Fixado por cima das outras janelas: clique para soltar" : "Fixar por cima das outras janelas";
+}
+
+/** Asks the service to size the window to the widget and keep it on top, in physical pixels. */
+function place() {
+  const dpr = window.devicePixelRatio || 1;
+  const ow = Math.round((300 + (window.outerWidth - window.innerWidth)) * dpr);
+  const oh = Math.round(($("card").offsetHeight + (window.outerHeight - window.innerHeight)) * dpr);
+  fetch(`/api/widget?place=1&ow=${ow}&oh=${oh}&pin=${pinned() ? 1 : 0}`, { method: "POST" }).catch(() => {});
+}
+
 /** Resizes a popup, app or pinned window to the height of the widget. */
 function fit() {
   requestAnimationFrame(() => {
+    if (native && !pipWindow) { place(); return; }
     const target = pipWindow || (popup ? window : null);
     if (!target) return;
     const h = $("card").scrollHeight + (target.outerHeight - target.innerHeight);
@@ -55,6 +79,10 @@ function fit() {
 
 /** Fills the widget with the plan limits, today's cost and the most recent session. */
 function render(live) {
+  if (live.native && !native) {
+    native = true;
+    paintPin();
+  }
   const lim = live.limits || {};
   const five = lim.five_hour, week = lim.seven_day;
   $("noLimits").hidden = !!(five || week);
@@ -159,10 +187,16 @@ async function pin() {
   });
 }
 
-if ("documentPictureInPicture" in window) {
-  $("pin").hidden = false;
-  $("pin").addEventListener("click", () => pin().catch(() => {}));
-}
+$("pin").addEventListener("click", () => {
+  if (native) {
+    localStorage.setItem(PIN_KEY, pinned() ? "0" : "1");
+    paintPin();
+    place();
+    return;
+  }
+  pin().catch(() => {});
+});
+if ("documentPictureInPicture" in window) $("pin").hidden = false;
 
 window.addEventListener("storage", (e) => {
   if (e.key === "tokenscope-theme") {

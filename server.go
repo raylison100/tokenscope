@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -134,6 +135,7 @@ func (s *Server) handleLive(w http.ResponseWriter, r *http.Request) {
 	}
 	res["today"] = today.Float64
 	res["limits"] = LiveLimits(s.db, time.Now().Unix())
+	res["native"] = nativeWidget
 	rows, err := Rows(s.db, `WITH last AS (SELECT session_id FROM messages WHERE sidechain = 0 ORDER BY ts DESC LIMIT 1)
 		SELECT m.session_id AS id, m.project, SUM(m.cost) AS cost, MAX(m.ts) AS last_ts,
 			(SELECT input + cw5 + cw1h + cread FROM messages WHERE session_id = m.session_id AND sidechain = 0 ORDER BY ts DESC LIMIT 1) AS context,
@@ -153,7 +155,16 @@ func (s *Server) handleLive(w http.ResponseWriter, r *http.Request) {
 // POST ?claim=1 reserves the next opening for the caller, answering open=false only to the one that should open it; a plain POST marks the widget closed.
 func (s *Server) handleWidget(w http.ResponseWriter, r *http.Request) {
 	auto := !widgetAutoOff(s.dataDir)
-	if r.Method == http.MethodPost && r.URL.Query().Get("claim") != "1" {
+	q := r.URL.Query()
+	if r.Method == http.MethodPost && q.Get("place") == "1" {
+		s.widget.Store(time.Now().Unix())
+		ow, _ := strconv.Atoi(q.Get("ow"))
+		oh, _ := strconv.Atoi(q.Get("oh"))
+		arrangeWidget(ow, oh, q.Get("pin") == "1")
+		writeJSON(w, map[string]any{"open": true, "auto": auto, "native": nativeWidget}, nil)
+		return
+	}
+	if r.Method == http.MethodPost && q.Get("claim") != "1" {
 		s.widget.Store(0)
 	}
 	now := time.Now().Unix()

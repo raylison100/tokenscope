@@ -45,6 +45,7 @@ body {
   background: transparent; color: var(--text-secondary); cursor: pointer;
 }
 .w-icon:hover { color: var(--accent); border-color: var(--accent); }
+.w-icon.on { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .w-icon:focus-visible, .w-limits:focus-visible, .w-done:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .w-view { display: flex; flex-direction: column; gap: 8px; }
