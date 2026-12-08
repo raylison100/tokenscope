@@ -227,3 +227,12 @@ td.hit { color: #e0474c; font-weight: 600; }
 .wline .line { fill: none; stroke: var(--bar); stroke-width: 2; }
 .wline .grid { stroke: var(--grid); stroke-width: 1; }
 .wline text { fill: var(--text-secondary); font-size: 11px; }
+
+.status .seg { margin-left: 6px; }
+.status .seg button { font-size: 12px; padding: 4px 10px; }
+.sd-why { margin: 0 0 12px; padding-left: 18px; }
+.sd-why li { margin: 4px 0; line-height: 1.45; }
+.spark .comp { stroke: var(--series-3); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.spark .comp-dot { fill: var(--series-3); }
+.spark text.comp-label { fill: var(--series-3); font-weight: 600; }
+td.up { color: var(--series-3); font-weight: 600; }

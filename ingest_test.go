@@ -42,6 +42,7 @@ const sample = `{"type":"user","sessionId":"s1","cwd":"/home/ana/app","timestamp
 {"type":"user","sessionId":"s1","cwd":"/home/ana/app","timestamp":"2026-12-01T10:00:07Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"12345678"}]}}
 {"type":"custom-title","customTitle":"Login quebrado","sessionId":"s1"}
 {"type":"custom-title","customTitle":"Login quebrado no celular","sessionId":"s1"}
+{"type":"system","subtype":"compact_boundary","sessionId":"s1","cwd":"/home/ana/app","timestamp":"2026-12-01T10:00:30Z","compactMetadata":{"trigger":"auto","preTokens":368916,"postTokens":44543}}
 `
 
 func TestIngestDeduplicatesAndIsIncremental(t *testing.T) {
@@ -88,14 +89,21 @@ func TestIngestDeduplicatesAndIsIncremental(t *testing.T) {
 	if err := db.QueryRow(`SELECT title FROM titles WHERE session_id = 's1'`).Scan(&title); err != nil || title != "Login quebrado no celular" {
 		t.Fatalf("título da sessão errado: %q %v", title, err)
 	}
-	if _, err := db.Exec(`DELETE FROM titles; DELETE FROM meta WHERE k = 'titles_backfill'`); err != nil {
+	var kind, project string
+	var pre, post int64
+	if err := db.QueryRow(`SELECT kind, project, pre_tokens, post_tokens FROM compactions WHERE session_id = 's1'`).Scan(&kind, &project, &pre, &post); err != nil ||
+		kind != "auto" || project != "/home/ana/app" || pre != 368916 || post != 44543 {
+		t.Fatalf("compactação errada: %q %q %d %d %v", kind, project, pre, post, err)
+	}
+	if _, err := db.Exec(`DELETE FROM titles; DELETE FROM compactions; DELETE FROM meta WHERE k = 'backfill_v2'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := sc.ScanAll(); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.QueryRow(`SELECT title FROM titles WHERE session_id = 's1'`).Scan(&title); err != nil || title != "Login quebrado no celular" {
-		t.Fatalf("títulos de arquivos já lidos não foram recuperados: %q %v", title, err)
+	var nc int
+	if err := db.QueryRow(`SELECT title, (SELECT COUNT(*) FROM compactions) FROM titles WHERE session_id = 's1'`).Scan(&title, &nc); err != nil || title != "Login quebrado no celular" || nc != 1 {
+		t.Fatalf("títulos e compactações de arquivos já lidos não foram recuperados: %q %d %v", title, nc, err)
 	}
 
 	f, _ := os.OpenFile(logFile, os.O_APPEND|os.O_WRONLY, 0o644)

@@ -35,7 +35,7 @@
       </div>
       <div id="noLimits" class="w-small w-hint" hidden>Os limites aparecem depois de ligar a barra do tokenscope no Claude Code: /tokenscope:barra</div>
     </button>
-    <div id="today" class="w-item w-row" data-item="today"><span class="w-label">Gasto hoje</span><span id="todayVal" class="w-value">--</span></div>
+    <div id="today" class="w-item w-row" data-item="today"><span id="todayLabel" class="w-label">Tokens hoje</span><span id="todayVal" class="w-value">--</span></div>
     <div id="session" class="w-item w-row" data-item="session"><span id="project" class="w-label w-ellipsis">Sessão atual</span><span id="scost" class="w-value">--</span></div>
     <div id="context" class="w-item" data-item="context">
       <div class="w-row"><span class="w-label">Contexto da sessão</span><span id="ctx" class="w-value">--</span></div>
@@ -49,9 +49,10 @@
     <p class="w-label">O que aparece no widget</p>
     <label><input type="checkbox" name="five"> Limite de 5 horas</label>
     <label><input type="checkbox" name="week"> Limite semanal</label>
-    <label><input type="checkbox" name="today"> Gasto de hoje</label>
+    <label><input type="checkbox" name="today"> Consumo de hoje</label>
     <label><input type="checkbox" name="session"> Sessão atual</label>
     <label><input type="checkbox" name="context"> Contexto da sessão</label>
+    <label><input type="checkbox" name="cost"> Mostrar em dólar, não em tokens</label>
     <button type="submit" class="w-done">Pronto</button>
   </form>
 </div>

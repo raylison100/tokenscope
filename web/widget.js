@@ -1,6 +1,12 @@
 const nodes = Object.fromEntries([...document.querySelectorAll("[id]")].map((n) => [n.id, n]));
 const $ = (id) => nodes[id];
 const usd = (v) => "US$ " + (v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const tok = (n) => {
+  n = n || 0;
+  if (n >= 1e9) return (n / 1e9).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " bi";
+  if (n >= 1e6) return (n / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mi";
+  return Math.round(n / 1000).toLocaleString("pt-BR") + " mil";
+};
 const thousands = (n) => n >= 1e6 ? (n / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mi" : Math.round(n / 1000) + " mil";
 const hhmm = (ts) => new Date(ts * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 const ITEMS_KEY = "tokenscope-widget-items";
@@ -34,6 +40,9 @@ function meter(bar, pct) {
   bar.parentElement.classList.toggle("warn", pct >= 70 && pct < 90);
   bar.parentElement.classList.toggle("crit", pct >= 90);
 }
+
+/** Reports whether the user chose dollars instead of tokens. */
+function inCost() { return items().includes("cost"); }
 
 /** Shows the session name when it is known and a session item is on. */
 function showSessionName() {
@@ -112,17 +121,19 @@ function render(live) {
     meter($("weekBar"), 0);
     $("weekSub").textContent = "";
   }
-  $("todayVal").textContent = usd(live.today);
+  $("todayLabel").textContent = inCost() ? "Gasto hoje" : "Tokens hoje";
+  $("todayVal").textContent = inCost() ? usd(live.today) : tok(live.today_tokens);
   const s = live.session;
   if (s) {
     $("project").textContent = String(s.project || "").split(/[\\/]/).filter(Boolean).pop() || "Sessão atual";
     $("project").title = s.project || "";
-    $("scost").textContent = usd(s.cost);
+    $("scost").textContent = inCost() ? usd(s.cost) : tok(s.tokens);
     const ctx = s.context || 0;
     const limit = ctx > 200000 ? 1000000 : 200000;
     $("ctx").textContent = `${thousands(ctx)} de ${thousands(limit)}`;
     meter($("ctxBar"), (ctx / limit) * 100);
-    const name = String(s.title || "").replace(/\s+/g, " ").trim();
+    const comp = s.compactions ? ` · compactada ${s.compactions}x` : "";
+    const name = String(s.title || "").replace(/\s+/g, " ").trim() + (s.title ? comp : "");
     $("sessionName").textContent = name;
     $("sessionName").title = name;
   } else {
@@ -171,6 +182,7 @@ $("settings").addEventListener("submit", (e) => {
   $("settings").hidden = true;
   $("view").hidden = false;
   applyItems();
+  refresh();
 });
 $("gear").addEventListener("click", () => ($("settings").hidden ? openSettings() : $("settings").requestSubmit()));
 $("limitsBox").addEventListener("click", () => window.open(location.origin + "/#limits", "_blank"));
@@ -216,7 +228,7 @@ window.addEventListener("storage", (e) => {
     document.documentElement.dataset.theme = e.newValue || "dracula";
     if (pipWindow) pipWindow.document.documentElement.dataset.theme = document.documentElement.dataset.theme;
   }
-  if (e.key === ITEMS_KEY) applyItems();
+  if (e.key === ITEMS_KEY) { applyItems(); refresh(); }
 });
 
 window.addEventListener("pagehide", () => navigator.sendBeacon("/api/widget"));

@@ -16,15 +16,16 @@ const mcpInstructions = `tokenscope lê os logs locais do Claude Code e mostra o
 Como investigar:
 1. where_to_act: os padrões que mais pesam no período, com o que fazer.
 2. top_spenders: ranking por project, session, model, tool, mcp_server, skill, agent, origin, effort, day, hour ou branch.
-3. session_detail: abre uma sessão cara (respostas mais caras, ferramentas, curva de contexto).
-4. usage_summary: totais e divisão do custo por tipo de token.
+3. session_detail: abre uma sessão (respostas mais caras, saltos de contexto com a ferramenta que causou, compactações).
+4. usage_summary: totais de tokens e custo por tipo, e quantas vezes o contexto foi compactado.
 
 Leitura dos números:
 - Custo em dólar pelo preço de tabela da API; em assinatura é o equivalente, não a cobrança.
 - Leitura de cache = reler o contexto a cada resposta. Contexto grande e sessão longa multiplicam esse custo.
 - Escrita de cache = contexto novo ou reescrito (cache expirado, mudança no início da conversa).
 - Tokens de ferramenta são estimados pelo tamanho do resultado (caracteres / 4).
-Ao recomendar, cite o número que sustenta cada recomendação e priorize pelo valor em dólar.`
+- Compactação automática = a conversa encheu a janela de contexto; é sinal de sessão longa demais.
+Em assinatura de valor fixo, o que pesa no limite é o volume de tokens: priorize por tokens; use o dólar quando o usuário pedir custo.`
 
 type rpcRequest struct {
 	JSONRPC string          `json:"jsonrpc"`
@@ -73,15 +74,16 @@ var mcpTools = []mcpTool{
 	},
 	{
 		Name:        "top_spenders",
-		Description: "Ranking do período por uma dimensão. Para project, session, model, agent, origin, effort, day, hour, weekday, branch e source ordena por custo; para tool, mcp_server e skill ordena pelos tokens estimados devolvidos ao contexto.",
+		Description: "Ranking do período por uma dimensão. Para project, session, model, agent, origin, effort, day, hour, weekday, branch e source ordena por tokens (ou custo com order=cost); para tool, mcp_server e skill ordena pelos tokens estimados devolvidos ao contexto.",
 		InputSchema: withProps(map[string]any{
 			"dimension": map[string]any{"type": "string", "enum": []string{"project", "session", "model", "tool", "mcp_server", "skill", "agent", "origin", "effort", "day", "hour", "weekday", "branch", "source"}},
 			"limit":     map[string]any{"type": "integer", "description": "Máximo de linhas, padrão 15."},
+			"order":     map[string]any{"type": "string", "enum": []string{"tokens", "cost"}, "description": "Ordenar por tokens (padrão) ou por custo."},
 		}, "dimension"),
 	},
 	{
 		Name:        "session_detail",
-		Description: "Detalha uma sessão: resumo, respostas mais caras com as ferramentas chamadas, ferramentas que mais encheram o contexto, curva de crescimento do contexto e quantas vezes ele foi compactado ou reiniciado.",
+		Description: "Detalha uma sessão: resumo, respostas mais caras com as ferramentas chamadas, ferramentas que mais encheram o contexto, curva de crescimento do contexto, os maiores saltos de contexto com as ferramentas que os causaram e cada compactação (automática ou manual, tokens antes e depois).",
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -98,7 +100,7 @@ var mcpTools = []mcpTool{
 	},
 	{
 		Name:        "usage_summary",
-		Description: "Totais do período: custo, tokens por tipo (entrada, saída, escrita e leitura de cache) e custo de cada tipo, respostas, sessões, contexto médio e o custo por dia.",
+		Description: "Totais do período: tokens e custo, tokens por tipo (entrada, saída, escrita e leitura de cache) e custo de cada tipo, respostas, sessões, contexto médio, compactações e o consumo por dia.",
 		InputSchema: withProps(nil),
 	},
 }
@@ -183,6 +185,7 @@ type toolArgs struct {
 	Dimension string `json:"dimension"`
 	Limit     int    `json:"limit"`
 	SessionID string `json:"session_id"`
+	Order     string `json:"order"`
 }
 
 func (s *mcpServer) call(raw json.RawMessage) map[string]any {
@@ -200,7 +203,10 @@ func (s *mcpServer) call(raw json.RawMessage) map[string]any {
 		days = *a.Days
 	}
 	q := QueryForDays(days)
-	q.Project, q.Source = a.Project, a.Source
+	q.Project, q.Source, q.Order = a.Project, a.Source, a.Order
+	if q.Order == "" {
+		q.Order = "tokens"
+	}
 	db := s.scanner.db
 
 	var result any
@@ -220,7 +226,7 @@ func (s *mcpServer) call(raw json.RawMessage) map[string]any {
 		var o map[string]any
 		o, err = Overview(db, q)
 		if err == nil {
-			result = map[string]any{"period_days": days, "totals": o["totals"], "daily": o["daily"]}
+			result = map[string]any{"period_days": days, "totals": o["totals"], "compactions": o["compactions"], "daily": o["daily"]}
 		}
 	default:
 		err = fmt.Errorf("ferramenta desconhecida: %s", p.Name)

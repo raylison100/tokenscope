@@ -71,6 +71,19 @@ CREATE TABLE IF NOT EXISTS titles (
 	title TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS compactions (
+	session_id TEXT NOT NULL,
+	ts INTEGER NOT NULL,
+	source TEXT NOT NULL,
+	project TEXT NOT NULL,
+	day TEXT NOT NULL,
+	kind TEXT NOT NULL DEFAULT '',
+	pre_tokens INTEGER NOT NULL DEFAULT 0,
+	post_tokens INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (session_id, ts)
+);
+CREATE INDEX IF NOT EXISTS idx_compactions_day ON compactions(day);
+
 CREATE TABLE IF NOT EXISTS files (
 	path TEXT PRIMARY KEY,
 	offset INTEGER NOT NULL,

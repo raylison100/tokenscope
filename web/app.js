@@ -1,4 +1,4 @@
-const state = { days: 30, source: "", project: "", tab: "overview" };
+const state = { days: 30, source: "", project: "", tab: "overview", metric: localStorage.getItem("tokenscope-metric") === "cost" ? "cost" : "tokens" };
 const SERIES = [
   { key: "cost_cr", tok: "cache_read", label: "Leitura de cache", color: "var(--series-1)" },
   { key: "cost_cw", tok: "cache_write", label: "Escrita de cache", color: "var(--series-2)" },
@@ -22,6 +22,12 @@ function tokens(v) {
   return nf.format(Math.round(v));
 }
 
+const byTok = () => state.metric === "tokens";
+const mv = (it) => (it ? (byTok() ? it.tokens : it.cost) : 0) || 0;
+const mf = (v) => (byTok() ? tokens(v) : usd(v));
+const sv = (s, it) => (byTok() ? it[s.tok] : it[s.key]) || 0;
+const both = (tok, cost) => (byTok() ? `${tokens(tok)} · ${usd(cost)}` : `${usd(cost)} · ${tokens(tok)}`);
+
 function localDay(d) {
   const p = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
@@ -36,6 +42,7 @@ function query() {
   }
   if (state.source) q.set("source", state.source);
   if (state.project) q.set("project", state.project);
+  q.set("order", state.metric);
   return q.toString();
 }
 
@@ -66,12 +73,18 @@ function tipRows(rows) {
     `<div class="row"><span>${color ? `<span class="sw" style="background:${color}"></span>` : ""}${esc(k)}</span><span>${esc(v)}</span></div>`).join("");
 }
 const costTip = (name, it) => `<b>${esc(name)}</b>` +
-  tipRows(SERIES.slice().reverse().map((s) => [s.label, `${usd(it[s.key])} · ${tokens(it[s.tok])}`, s.color])) +
-  tipRows([["Total", usd(it.cost)]]);
+  tipRows(SERIES.slice().reverse().map((s) => [s.label, both(it[s.tok], it[s.key]), s.color])) +
+  tipRows([["Total", both(it.tokens, it.cost)]]);
 
 function shortPath(p) {
   const parts = String(p).split("/").filter(Boolean);
   return parts.length <= 2 ? p : parts.slice(-2).join("/");
+}
+/** Joins repeated tool names into one entry with a count. */
+function toolList(s) {
+  const m = new Map();
+  for (const t of String(s || "").split(", ").filter(Boolean)) { const n = toolName(t); m.set(n, (m.get(n) || 0) + 1); }
+  return [...m].map(([n, c]) => (c > 1 ? `${n} (${c}x)` : n)).join(", ");
 }
 function toolName(t) {
   if (!t.startsWith("mcp__")) return t;
@@ -92,24 +105,33 @@ async function loadFilters() {
     sel.value = cur;
   };
   fill($("source"), f.sources, "source", (s) => `${s.source} (${nf.format(s.messages)} respostas)`);
-  fill($("project"), f.projects, "project", (p) => `${shortPath(p.project)}  ·  ${usd(p.cost)}`);
+  fill($("project"), f.projects, "project", (p) => `${shortPath(p.project)}  ·  ${mf(mv(p))}`);
   $("lastScan").textContent = f.last_scan ? "Atualizado às " + new Date(f.last_scan).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "Lendo os logs...";
 }
 
-function renderKpis(t) {
-  const total = (t.input || 0) + (t.output || 0) + (t.cache_write || 0) + (t.cache_read || 0);
-  const items = [
+function renderKpis(t, c) {
+  const total = t.tokens || 0;
+  c = c || {};
+  const comp = ["Compactações", nf.format(c.total || 0), c.total ? `${nf.format(c.auto || 0)} automáticas em ${nf.format(c.sessions || 0)} sessões` : "o contexto não chegou a encher"];
+  const items = byTok() ? [
+    ["Tokens processados", tokens(total), `${nf.format(t.messages || 0)} respostas em ${nf.format(t.sessions || 0)} sessões`],
+    ["Releitura do contexto", tokens(t.cache_read), `${pct(total ? t.cache_read / total : 0)} do total, relido a cada resposta`],
+    ["Contexto novo", tokens(t.cache_write), "escrito no cache pela primeira vez"],
+    ["Gerados pelo modelo", tokens(t.output), "saída, raciocínio incluso"],
+    comp,
+    ["Contexto médio", tokens(t.avg_context), `por resposta · equivale a ${usd(t.cost)}`],
+  ] : [
     ["Custo estimado", usd(t.cost), "preço de tabela da API"],
     ["Tokens processados", tokens(total), `${nf.format(t.messages || 0)} respostas do modelo`],
-    ["Gerados pelo modelo", tokens(t.output), "saída, raciocínio incluso"],
-    ["Vieram do cache", pct(total ? t.cache_read / total : 0), "dos tokens processados"],
+    ["Releitura do contexto", usd(t.cost_cr), `${pct(t.cost ? t.cost_cr / t.cost : 0)} do custo`],
     ["Sessões", nf.format(t.sessions || 0), "conversas com o Claude"],
+    comp,
     ["Contexto médio", tokens(t.avg_context), "tokens enviados por resposta"],
   ];
   $("kpis").innerHTML = items.map(([l, v, h]) =>
     `<div class="kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="hint">${h}</div></div>`).join("");
   $("legend").innerHTML = SERIES.map((s) =>
-    `<span class="item"><span class="sw" style="background:${s.color}"></span>${s.label} <span class="v">${usd(t[s.key])} · ${tokens(t[s.tok])}</span></span>`).join("");
+    `<span class="item"><span class="sw" style="background:${s.color}"></span>${s.label} <span class="v">${both(t[s.tok], t[s.key])}</span></span>`).join("");
 }
 
 function niceMax(v) {
@@ -146,23 +168,23 @@ function renderDaily(daily) {
   const W = Math.max(el.clientWidth, 320), H = Math.max(el.clientHeight - 4, 140);
   const m = { t: 10, r: 8, b: 26, l: 70 };
   const iw = W - m.l - m.r, ih = H - m.t - m.b;
-  const max = niceMax(Math.max(...days.map((d) => d.cost || 0)));
+  const max = niceMax(Math.max(...days.map(mv)));
   const step = iw / days.length;
   const bw = Math.max(2, Math.min(32, step * 0.7));
   const y = (v) => m.t + ih - (v / max) * ih;
-  let svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Custo por dia">`;
+  let svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${byTok() ? "Tokens" : "Custo"} por dia">`;
   for (let i = 0; i <= 4; i++) {
     const v = (max / 4) * i, yy = y(v);
     svg += `<line class="gridline" x1="${m.l}" x2="${W - m.r}" y1="${yy}" y2="${yy}"/>`;
-    svg += `<text class="axis" x="${m.l - 8}" y="${yy + 4}" text-anchor="end">${usd(v).replace(",00", "")}</text>`;
+    svg += `<text class="axis" x="${m.l - 8}" y="${yy + 4}" text-anchor="end">${byTok() ? tokens(v) : usd(v).replace(",00", "")}</text>`;
   }
   const every = Math.ceil(days.length / Math.max(1, Math.floor(iw / 64)));
   days.forEach((d, i) => {
     const x = m.l + i * step + (step - bw) / 2;
     let acc = 0;
-    const segs = SERIES.filter((s) => (d[s.key] || 0) > 0);
+    const segs = SERIES.filter((s) => sv(s, d) > 0);
     segs.forEach((s, j) => {
-      const v = d[s.key];
+      const v = sv(s, d);
       const y0 = y(acc), y1 = y(acc + v);
       acc += v;
       const h = Math.max(0, y0 - y1 - (j < segs.length - 1 ? 2 : 0));
@@ -183,12 +205,12 @@ function renderDaily(daily) {
   el.querySelectorAll(".hit").forEach((r) => {
     const d = days[+r.dataset.i];
     const [yy, mm, dd] = d.day.split("-");
-    bindTip(r, `<b>${dd}/${mm}/${yy}: ${usd(d.cost)}</b>` +
-      tipRows(SERIES.slice().reverse().map((s) => [s.label, `${usd(d[s.key])} · ${tokens(d[s.tok])}`, s.color])) +
+    bindTip(r, `<b>${dd}/${mm}/${yy}: ${both(d.tokens, d.cost)}</b>` +
+      tipRows(SERIES.slice().reverse().map((s) => [s.label, both(d[s.tok], d[s.key]), s.color])) +
       tipRows([["Respostas", nf.format(d.messages || 0)]]));
   });
   $("dailyTable").innerHTML = `<table><thead><tr><th>Dia</th>${SERIES.map((s) => `<th class="r">${s.label}</th>`).join("")}<th class="r">Total</th></tr></thead><tbody>` +
-    days.filter((d) => d.cost).reverse().map((d) => `<tr><td>${d.day.split("-").reverse().join("/")}</td>${SERIES.map((s) => `<td class="r">${usd(d[s.key])}</td>`).join("")}<td class="r">${usd(d.cost)}</td></tr>`).join("") +
+    days.filter((d) => mv(d)).reverse().map((d) => `<tr><td>${d.day.split("-").reverse().join("/")}</td>${SERIES.map((s) => `<td class="r">${mf(sv(s, d))}</td>`).join("")}<td class="r">${mf(mv(d))}</td></tr>`).join("") +
     `</tbody></table>`;
 }
 
@@ -214,13 +236,16 @@ function filterProject(p) {
   load();
 }
 
-function renderInsights(list, total) {
+function renderInsights(list) {
   const el = $("insights");
   if (!list.length) { el.innerHTML = `<div class="empty">Nenhum padrão chama atenção no período.</div>`; return; }
+  const amt = (i) => (byTok() ? i.tokens : i.cost_usd) || 0;
+  const share = (i) => (byTok() ? i.token_share : i.share) || 0;
+  list = list.slice().sort((a, b) => amt(b) - amt(a));
   el.innerHTML = list.map((i) => `<article class="insight">
       <div class="ihead"><h3>${esc(i.title)}</h3>
-        ${i.cost_usd ? `<span class="amount">${usd(i.cost_usd)}<small>${pct(i.share)} do total</small></span>` : ""}</div>
-      ${i.cost_usd ? `<div class="meter"><span style="width:${Math.min(100, i.share * 100)}%"></span></div>` : ""}
+        ${amt(i) ? `<span class="amount">${mf(amt(i))}<small>${pct(share(i))} do total</small></span>` : ""}</div>
+      ${amt(i) ? `<div class="meter"><span style="width:${Math.min(100, share(i) * 100)}%"></span></div>` : ""}
       <p class="why">${esc(i.detail)}</p>
       ${i.saving_usd ? `<p><b>Economia possível:</b> ${usd(i.saving_usd)}</p>` : ""}
       <p class="do"><b>O que fazer:</b> ${esc(i.action)}</p>
@@ -230,20 +255,20 @@ function renderInsights(list, total) {
 }
 
 function renderBuckets(rows) {
-  const items = [0, 1, 2, 3].map((b) => rows.find((r) => r.bucket === b) || { bucket: b, cost: 0, messages: 0 });
-  const total = items.reduce((a, b) => a + (b.cost || 0), 0) || 1;
+  const items = [0, 1, 2, 3].map((b) => rows.find((r) => r.bucket === b) || { bucket: b, cost: 0, tokens: 0, messages: 0 });
+  const total = items.reduce((a, b) => a + mv(b), 0) || 1;
   renderBars("buckets", items, {
-    label: (b) => BUCKETS[b.bucket] + " tokens", value: (b) => b.cost || 0, fmt: (b) => usd(b.cost),
-    sub: (b) => `${pct((b.cost || 0) / total)} · ${nf.format(b.messages)} respostas`,
-    tip: (b) => `<b>${BUCKETS[b.bucket]} tokens de contexto</b>` + tipRows([["Custo", usd(b.cost)], ["Respostas", nf.format(b.messages)],
-      ["Custo médio por resposta", usd(b.messages ? b.cost / b.messages : 0)]]),
+    label: (b) => BUCKETS[b.bucket] + " tokens", value: mv, fmt: (b) => mf(mv(b)),
+    sub: (b) => `${pct(mv(b) / total)} · ${nf.format(b.messages)} respostas`,
+    tip: (b) => `<b>${BUCKETS[b.bucket]} tokens de contexto</b>` + tipRows([["Tokens", tokens(b.tokens)], ["Custo", usd(b.cost)], ["Respostas", nf.format(b.messages)],
+      ["Tokens por resposta", tokens(b.messages ? b.tokens / b.messages : 0)]]),
   });
 }
 
 function renderHeatmap(cells) {
   const grid = Array.from({ length: 7 }, () => Array(24).fill(null));
   for (const c of cells) grid[c.weekday][c.hour] = c;
-  const vals = cells.map((c) => c.cost).filter((v) => v > 0).sort((a, b) => a - b);
+  const vals = cells.map(mv).filter((v) => v > 0).sort((a, b) => a - b);
   const q = (p) => vals.length ? vals[Math.min(vals.length - 1, Math.floor(p * vals.length))] : 0;
   const cuts = [1, 2, 3, 4, 5, 6].map((i) => q(i / 7));
   const level = (v) => { let l = 1; for (const c of cuts) if (v > c) l++; return l; };
@@ -252,7 +277,7 @@ function renderHeatmap(cells) {
     html += `<span class="d">${WEEKDAYS[wd]}</span>`;
     for (let h = 0; h < 24; h++) {
       const c = grid[wd][h];
-      const bg = c && c.cost > 0 ? `var(--seq-${level(c.cost)})` : "";
+      const bg = c && mv(c) > 0 ? `var(--seq-${level(mv(c))})` : "";
       html += `<span class="c" data-w="${wd}" data-h="${h}" ${bg ? `style="background:${bg}"` : ""}></span>`;
     }
   }
@@ -261,7 +286,7 @@ function renderHeatmap(cells) {
   el.innerHTML = html;
   el.querySelectorAll(".c[data-w]").forEach((n) => {
     const c = grid[+n.dataset.w][+n.dataset.h];
-    bindTip(n, `<b>${WEEKDAYS[+n.dataset.w]}, ${n.dataset.h}h</b>` + tipRows([["Custo", usd(c?.cost)], ["Respostas", nf.format(c?.messages || 0)]]));
+    bindTip(n, `<b>${WEEKDAYS[+n.dataset.w]}, ${n.dataset.h}h</b>` + tipRows([["Tokens", tokens(c?.tokens)], ["Custo", usd(c?.cost)], ["Respostas", nf.format(c?.messages || 0)]]));
   });
 }
 
@@ -269,10 +294,10 @@ const dt = (s) => new Date(s * 1000).toLocaleString("pt-BR", { day: "2-digit", m
 
 function renderSessions(list) {
   if (!list.length) { $("sessions").innerHTML = `<div class="empty">Nada no período.</div>`; return; }
-  $("sessions").innerHTML = `<table><thead><tr><th>Sessão</th><th>Projeto</th><th>Início</th><th class="r">Respostas</th><th class="r">Pico de contexto</th><th class="r">Custo</th></tr></thead><tbody>` +
+  $("sessions").innerHTML = `<table><thead><tr><th>Sessão</th><th>Projeto</th><th>Início</th><th class="r">Respostas</th><th class="r">Pico de contexto</th><th class="r">Compactações</th><th class="r">Tokens</th><th class="r">Custo</th></tr></thead><tbody>` +
     list.map((s) => `<tr class="clickable" data-id="${esc(s.session_id)}"><td><div class="prompt">${esc(s.prompt || "(sem texto inicial)")}</div><div class="meta">${esc(s.session_id.slice(0, 8))}${s.branch && s.branch !== "HEAD" ? " · " + esc(s.branch) : ""}</div></td>` +
       `<td title="${esc(s.project)}">${esc(shortPath(s.project))}</td><td>${dt(s.started)}</td><td class="r">${nf.format(s.messages)}</td>` +
-      `<td class="r">${tokens(s.peak_context)}</td><td class="r">${usd(s.cost)}</td></tr>`).join("") + `</tbody></table>`;
+      `<td class="r">${tokens(s.peak_context)}</td><td class="r ${s.compactions ? "up" : ""}">${s.compactions ? nf.format(s.compactions) : "-"}</td><td class="r">${tokens(s.tokens)}</td><td class="r">${usd(s.cost)}</td></tr>`).join("") + `</tbody></table>`;
   $("sessions").querySelectorAll("tr.clickable").forEach((tr) => tr.addEventListener("click", () => openSession(tr.dataset.id)));
 }
 
@@ -280,18 +305,44 @@ function showSessionList(list) {
   $("sessions").hidden = !list;
   $("sessionDetail").hidden = list;
   $("sessionBack").hidden = list;
-  $("sessionsTitle").textContent = list ? "Sessões mais caras" : "Onde a sessão gastou";
-  $("sessionsHint").textContent = list ? "Clique numa sessão para ver onde ela gastou" : "Respostas mais caras, ferramentas e crescimento do contexto";
+  $("sessionsTitle").textContent = list ? (byTok() ? "Sessões que mais consumiram" : "Sessões mais caras") : "Por que essa sessão pesou";
+  $("sessionsHint").textContent = list ? "Clique numa sessão para ver por que ela pesou" : "Contexto, saltos, compactações e ferramentas";
 }
 
-function spark(points) {
+/** Draws the context curve of a session with a dashed mark at each compaction. */
+function spark(points, comps) {
   if (points.length < 2) return "";
-  const W = Math.max($("sessionDetail").clientWidth, 300), H = 90, max = Math.max(...points.map((p) => p.context)) || 1, last = points[points.length - 1].response;
-  const xy = points.map((p) => [8 + ((p.response - 1) / Math.max(1, last - 1)) * (W - 16), 8 + (1 - p.context / max) * (H - 24)]);
+  const W = Math.max($("sessionDetail").clientWidth, 300), H = 120, max = Math.max(...points.map((p) => p.context)) || 1, last = points[points.length - 1].response;
+  const xAt = (r) => 8 + ((r - 1) / Math.max(1, last - 1)) * (W - 16);
+  const xy = points.map((p) => [xAt(p.response), 18 + (1 - p.context / max) * (H - 34)]);
   const line = xy.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ");
+  const marks = (comps || []).map((c) => {
+    const i = points.findIndex((p) => p.ts >= c.ts);
+    const x = i < 0 ? xy[xy.length - 1][0] : i === 0 ? xy[0][0] : xAt(points[i - 1].response + (points[i].response - points[i - 1].response) * ((c.ts - points[i - 1].ts) / Math.max(1, points[i].ts - points[i - 1].ts)));
+    return `<line class="comp" x1="${x}" x2="${x}" y1="12" y2="${H - 16}"/><circle class="comp-dot" cx="${x}" cy="12" r="3"/>`;
+  }).join("");
   return `<svg class="spark" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Crescimento do contexto">
-    <path class="area" d="${line} L${xy[xy.length - 1][0]},${H - 16} L${xy[0][0]},${H - 16} Z"/><path class="line" d="${line}"/>
-    <text x="8" y="${H - 2}">resposta 1</text><text x="${W - 8}" y="${H - 2}" text-anchor="end">resposta ${last} · pico ${tokens(max)}</text></svg>`;
+    <path class="area" d="${line} L${xy[xy.length - 1][0]},${H - 16} L${xy[0][0]},${H - 16} Z"/><path class="line" d="${line}"/>${marks}
+    <text x="8" y="${H - 2}">resposta 1</text>${comps && comps.length ? `<text class="comp-label" x="${W / 2}" y="${H - 2}" text-anchor="middle">tracejado = compactação</text>` : ""}<text x="${W - 8}" y="${H - 2}" text-anchor="end">resposta ${last} · pico ${tokens(max)}</text></svg>`;
+}
+
+/** Explains in plain words why a session got heavy. */
+function whyHeavy(s, d) {
+  const out = [], tok = s.tokens || 0, comps = d.compactions || [];
+  const auto = comps.filter((c) => c.kind !== "manual");
+  if (auto.length) {
+    const c = auto[0];
+    out.push(`O contexto encheu e foi compactado automaticamente ${auto.length === 1 ? "1 vez" : auto.length + " vezes"}${c.pre_tokens ? ` (a primeira de ${tokens(c.pre_tokens)} para ${tokens(c.post_tokens)} tokens)` : ""}. A conversa ficou maior do que a janela comporta.`);
+  }
+  const manual = comps.length - auto.length;
+  if (manual) out.push(`Você compactou à mão ${manual === 1 ? "1 vez" : manual + " vezes"}.`);
+  if (tok && s.cache_read / tok > 0.5) out.push(`${pct(s.cache_read / tok)} dos tokens (${tokens(s.cache_read)}) foram releitura do contexto: cada resposta reenvia a conversa inteira, então quanto mais longa a sessão, mais cada passo pesa.`);
+  if ((s.peak_context || 0) > 150000) out.push(`O contexto chegou a ${tokens(s.peak_context)} tokens. Acima de uns 150 mil, cada resposta já carrega muito histórico.`);
+  const j = (d.context_jumps || [])[0];
+  if (j) out.push(`O maior salto foi de +${tokens(j.added)} tokens na resposta ${nf.format(j.response)}${j.tools ? `, depois de ${esc(toolList(j.tools))}` : ""}.`);
+  if (tok && s.subagent_tokens / tok > 0.2) out.push(`Subagentes responderam por ${pct(s.subagent_tokens / tok)} dos tokens (${tokens(s.subagent_tokens)}).`);
+  if (!out.length) out.push("Nada fora do comum: a sessão cresceu de forma gradual.");
+  return `<ul class="sd-why">${out.map((t) => `<li>${t}</li>`).join("")}</ul>`;
 }
 
 async function openSession(id) {
@@ -304,19 +355,26 @@ async function openSession(id) {
     const mins = Math.round(((s.ended || 0) - (s.started || 0)) / 60);
     const span = mins < 120 ? `${mins} min` : mins < 2880 ? `${Math.round(mins / 60)} h` : `${Math.round(mins / 1440)} dias`;
     el.innerHTML = `<div class="sd-prompt">${esc(s.first_prompt || "(sem texto inicial)")}<div class="meta muted">${esc(s.project)} · ${dt(s.started)} · aberta por ${span}</div></div>
-      <div class="sd-grid">
-        <div class="kpi"><div class="label">Custo</div><div class="value">${usd(s.cost)}</div></div>
-        <div class="kpi"><div class="label">Respostas</div><div class="value">${nf.format(s.responses)}</div></div>
+      <div class="sd-grid">${[
+        ["Tokens", s.tokens, s.cost, `${nf.format(s.responses)} respostas`],
+        ["Releitura do contexto", s.cache_read, s.cost_cr],
+        ["Contexto novo", s.cache_write, s.cost_cw],
+        ["Gerados pelo modelo", s.output, s.cost_out],
+        ["Subagentes", s.subagent_tokens, s.subagent_cost],
+      ].map(([l, t, c, h]) => `<div class="kpi"><div class="label">${l}</div><div class="value">${byTok() ? tokens(t) : usd(c)}</div><div class="hint">${h || (byTok() ? usd(c) : tokens(t) + " tokens")}</div></div>`).join("")}
         <div class="kpi"><div class="label">Pico de contexto</div><div class="value">${tokens(s.peak_context)}</div></div>
-        <div class="kpi"><div class="label">Releitura do contexto</div><div class="value">${usd(s.cost_cr)}</div></div>
-        <div class="kpi"><div class="label">Subagentes</div><div class="value">${usd(s.subagent_cost)}</div></div>
-        <div class="kpi"><div class="label">Compactações</div><div class="value">${nf.format(d.compactions_or_resets)}</div></div>
+        <div class="kpi"><div class="label">Compactações</div><div class="value">${nf.format((d.compactions || []).length || d.compactions_or_resets || 0)}</div><div class="hint">${(d.compactions || []).filter((c) => c.kind !== "manual").length} automáticas</div></div>
       </div>
-      <h2>Crescimento do contexto</h2>${spark(d.context_growth)}
-      <h2>Ferramentas que mais encheram o contexto</h2><div id="sdTools"></div>
+      <h2>Por que pesou</h2>${whyHeavy(s, d)}
+      <h2>Crescimento do contexto</h2>${spark(d.context_growth, d.compactions)}
+      ${(d.compactions || []).length ? `<h2>Compactações</h2><table><thead><tr><th>Quando</th><th>Tipo</th><th class="r">Antes</th><th class="r">Depois</th></tr></thead><tbody>` +
+        d.compactions.map((c) => `<tr><td>${dt(c.ts)}</td><td>${c.kind === "manual" ? "Manual (/compact)" : "Automática"}</td><td class="r">${tokens(c.pre_tokens)}</td><td class="r">${tokens(c.post_tokens)}</td></tr>`).join("") + `</tbody></table>` : ""}
+      ${(d.context_jumps || []).length ? `<h2 style="margin-top:14px">Maiores saltos de contexto</h2><table><thead><tr><th>Resposta</th><th>Quando</th><th>Depois de</th><th class="r">Resultado das ferramentas</th><th class="r">Contexto a mais</th></tr></thead><tbody>` +
+        d.context_jumps.map((j) => `<tr><td>${nf.format(j.response)}</td><td>${dt(j.ts)}</td><td>${esc(toolList(j.tools) || "texto ou subagente")}</td><td class="r">${j.tool_tokens_est ? tokens(j.tool_tokens_est) : "-"}</td><td class="r up">+${tokens(j.added)}</td></tr>`).join("") + `</tbody></table>` : ""}
+      <h2 style="margin-top:14px">Ferramentas que mais encheram o contexto</h2><div id="sdTools"></div>
       <h2 style="margin-top:14px">Respostas mais caras</h2>
       <table><thead><tr><th>Quando</th><th>Ferramentas chamadas</th><th class="r">Contexto</th><th class="r">Escrita de cache</th><th class="r">Custo</th></tr></thead><tbody>` +
-      d.costliest_responses.map((r) => `<tr><td>${esc(r.at.slice(5, 16))}${r.sidechain ? ' <span class="muted">(subagente)</span>' : ""}</td><td>${esc((r.tools_called || "").split(", ").map(toolName).join(", ") || "-")}</td>` +
+      d.costliest_responses.map((r) => `<tr><td>${esc(r.at.slice(5, 16))}${r.sidechain ? ' <span class="muted">(subagente)</span>' : ""}</td><td>${esc(toolList(r.tools_called) || "-")}</td>` +
         `<td class="r">${tokens(r.context)}</td><td class="r">${tokens(r.cache_write)}</td><td class="r">${usd(r.cost)}</td></tr>`).join("") + `</tbody></table>`;
     renderBars("sdTools", d.tools, {
       label: (t) => toolName(t.tool), title: (t) => t.tool, value: (t) => t.result_tokens_est || 0, fmt: (t) => tokens(t.result_tokens_est),
@@ -332,12 +390,12 @@ async function load() {
   const o = await getJSON("/api/overview?" + query());
   last = o;
   const t = o.totals[0] || {};
-  renderKpis(t);
+  renderKpis(t, (o.compactions || [])[0]);
   renderDaily(o.daily);
-  renderInsights(o.insights || [], t.cost);
+  renderInsights(o.insights || []);
   renderBuckets(o.context_buckets || []);
   renderBars("projects", o.projects, {
-    label: (p) => shortPath(p.project), title: (p) => p.project, value: (p) => p.cost, fmt: (p) => usd(p.cost),
+    label: (p) => shortPath(p.project), title: (p) => p.project, value: mv, fmt: (p) => mf(mv(p)),
     sub: (p) => `${nf.format(p.sessions)} sessões`, tip: (p) => costTip(p.project, p) + `<div class="row"><span>Clique para filtrar</span></div>`,
     click: (p) => filterProject(state.project === p.project ? "" : p.project),
   });
@@ -354,16 +412,16 @@ async function load() {
   });
   renderBars("skills", o.skills, { label: (s) => s.skill, value: (s) => s.calls, fmt: (s) => nf.format(s.calls) + " vezes" });
   renderBars("models", o.models, {
-    label: (m) => m.model, value: (m) => m.cost, fmt: (m) => usd(m.cost), sub: (m) => `${nf.format(m.messages)} respostas`, tip: (m) => costTip(m.model, m),
+    label: (m) => m.model, value: mv, fmt: (m) => mf(mv(m)), sub: (m) => `${nf.format(m.messages)} respostas`, tip: (m) => costTip(m.model, m),
   });
   renderBars("agents", o.agents, {
-    label: (a) => a.agent, value: (a) => a.cost, fmt: (a) => usd(a.cost), sub: (a) => `${nf.format(a.messages)} respostas`, tip: (a) => costTip(a.agent, a),
+    label: (a) => a.agent, value: mv, fmt: (a) => mf(mv(a)), sub: (a) => `${nf.format(a.messages)} respostas`, tip: (a) => costTip(a.agent, a),
   });
   renderBars("efforts", o.efforts, {
-    label: (e) => e.effort, value: (e) => e.cost, fmt: (e) => usd(e.cost), sub: (e) => `${nf.format(e.messages)} respostas`, tip: (e) => costTip(e.effort, e),
+    label: (e) => e.effort, value: mv, fmt: (e) => mf(mv(e)), sub: (e) => `${nf.format(e.messages)} respostas`, tip: (e) => costTip(e.effort, e),
   });
   renderBars("entrypoints", o.entrypoints, {
-    label: (e) => ENTRY[e.entrypoint] || e.entrypoint, value: (e) => e.cost, fmt: (e) => usd(e.cost), tip: (e) => costTip(ENTRY[e.entrypoint] || e.entrypoint, e),
+    label: (e) => ENTRY[e.entrypoint] || e.entrypoint, value: mv, fmt: (e) => mf(mv(e)), tip: (e) => costTip(ENTRY[e.entrypoint] || e.entrypoint, e),
   });
   renderHeatmap(o.heatmap);
 }
@@ -388,12 +446,13 @@ function renderGauges(r) {
         <div class="hint ${alert ? "alert" : ""}">${hint}</div></div>`
     : `<div class="gauge off"><div class="label">${label}</div><div class="value">--</div>
         <div class="hint">Sem leitura recente. Ligue a barra do tokenscope no Claude Code:</div><pre class="code">/tokenscope:barra</pre></div>`;
-  const diff = m.previous_same_point ? (m.cost / m.previous_same_point - 1) : 0;
+  const cur = byTok() ? m.tokens : m.cost, prev = byTok() ? m.previous_same_point_tokens : m.previous_same_point;
+  const diff = prev ? (cur / prev - 1) : 0;
   $("gauges").innerHTML =
     gauge("Limite de 5 horas", five, five ? (five.eta ? `Nesse ritmo estoura às ${hm(five.eta)}; reinicia às ${hm(five.resets_at)}` : `Reinicia às ${hm(five.resets_at)}`) : "", five && five.eta) +
     gauge("Limite semanal", week, week ? `Reinicia ${resetLabel(week.resets_at)}` : "", false) +
-    `<div class="gauge"><div class="label">Custo do mês</div><div class="value">${usd(m.cost)}</div>
-      <div class="hint">${m.previous_same_point ? `${diff >= 0 ? "+" : ""}${pct(diff)} contra o mesmo ponto do mês passado (${usd(m.previous_same_point)})` : "Sem dados do mês passado para comparar"}</div></div>`;
+    `<div class="gauge"><div class="label">${byTok() ? "Tokens do mês" : "Custo do mês"}</div><div class="value">${mf(cur)}</div>
+      <div class="hint">${prev ? `${diff >= 0 ? "+" : ""}${pct(diff)} contra o mesmo ponto do mês passado (${mf(prev)})` : "Sem dados do mês passado para comparar"}</div></div>`;
 }
 
 /** Renders a line of the weekly percentage over time. */
@@ -421,33 +480,33 @@ async function loadLimits() {
   } else {
     const tips = r.tips || [];
     const t = (w.totals || [])[0] || {};
-    tipsEl.innerHTML = `<p class="muted">Desde ${hm(w.from)}: ${usd(t.cost)} em ${nf.format(t.responses || 0)} respostas de ${nf.format(t.sessions || 0)} sessões.</p>` +
+    tipsEl.innerHTML = `<p class="muted">Desde ${hm(w.from)}: ${both(t.tokens, t.cost)} em ${nf.format(t.responses || 0)} respostas de ${nf.format(t.sessions || 0)} sessões${t.tokens ? `; ${pct(t.cache_read_tokens / t.tokens)} foi releitura do contexto` : ""}.</p>` +
       (tips.length ? tips.map((i) => `<article class="insight"><div class="ihead"><h3>${esc(i.title)}</h3>${i.share ? `<span class="amount">${pct(i.share)}</span>` : ""}</div>
         ${i.share ? `<div class="meter"><span style="width:${Math.min(100, i.share * 100)}%"></span></div>` : ""}
         <p class="why">${esc(i.detail)}</p><p class="do"><b>O que fazer:</b> ${esc(i.action)}</p></article>`).join("")
         : `<div class="empty">Nenhum padrão chama atenção nesta janela.</div>`);
     renderBars("limSessions", w.sessions, {
-      label: (s) => s.first_prompt || shortPath(s.project), title: (s) => s.first_prompt || s.project, value: (s) => s.cost, fmt: (s) => usd(s.cost),
-      sub: (s) => `${nf.format(s.responses)} respostas · ${tokens(s.peak_context)}`,
-      tip: (s) => `<b>${esc(shortPath(s.project))}</b>` + tipRows([["Custo na janela", usd(s.cost)], ["Respostas", nf.format(s.responses)], ["Pico de contexto", tokens(s.peak_context)]]) + `<div class="row"><span>Clique para abrir a sessão</span></div>`,
+      label: (s) => s.first_prompt || shortPath(s.project), title: (s) => s.first_prompt || s.project, value: mv, fmt: (s) => mf(mv(s)),
+      sub: (s) => `${nf.format(s.responses)} respostas · pico ${tokens(s.peak_context)}${s.compactions ? ` · ${nf.format(s.compactions)} compactações` : ""}`,
+      tip: (s) => `<b>${esc(shortPath(s.project))}</b>` + tipRows([["Tokens na janela", tokens(s.tokens)], ["Custo na janela", usd(s.cost)], ["Respostas", nf.format(s.responses)], ["Pico de contexto", tokens(s.peak_context)], ["Compactações", nf.format(s.compactions || 0)]]) + `<div class="row"><span>Clique para abrir a sessão</span></div>`,
       click: (s) => { location.hash = "sessions"; openSession(s.id); },
     });
-    renderBars("limModels", w.models, { label: (m) => m.model, value: (m) => m.cost, fmt: (m) => usd(m.cost), sub: (m) => `${nf.format(m.responses)} respostas` });
+    renderBars("limModels", w.models, { label: (m) => m.model, value: mv, fmt: (m) => mf(mv(m)), sub: (m) => `${nf.format(m.responses)} respostas` });
     renderBars("limTools", w.tools, { label: (x) => toolName(x.tool), title: (x) => x.tool, value: (x) => x.result_chars, fmt: (x) => tokens(x.result_chars / 4), sub: (x) => `${nf.format(x.calls)} chamadas` });
   }
   const hist = r.five_hour_history || [];
   $("limitHistory").innerHTML = hist.length
-    ? `<table><thead><tr><th>Janela</th><th class="r">Máximo</th><th class="r">Chegou a 100% em</th><th class="r">Custo</th></tr></thead><tbody>` +
+    ? `<table><thead><tr><th>Janela</th><th class="r">Máximo</th><th class="r">Chegou a 100% em</th><th class="r">Tokens</th><th class="r">Compactações</th><th class="r">Custo</th></tr></thead><tbody>` +
       hist.map((h) => {
         const start = h.reset - 5 * 3600, d = new Date(start * 1000).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
         const took = h.hit_ts ? Math.max(0, Math.round((h.hit_ts - start) / 60)) : null;
         return `<tr><td>${d} ${hm(start)} às ${hm(h.reset)}</td><td class="r">${Math.round(h.max_pct)}%</td>` +
-          `<td class="r ${took !== null ? "hit" : ""}">${took !== null ? `${Math.floor(took / 60)} h ${String(took % 60).padStart(2, "0")} min` : "não estourou"}</td><td class="r">${usd(h.cost)}</td></tr>`;
+          `<td class="r ${took !== null ? "hit" : ""}">${took !== null ? `${Math.floor(took / 60)} h ${String(took % 60).padStart(2, "0")} min` : "não estourou"}</td><td class="r">${tokens(h.tokens)}</td><td class="r">${h.compactions ? nf.format(h.compactions) : "-"}</td><td class="r">${usd(h.cost)}</td></tr>`;
       }).join("") + `</tbody></table>`
     : `<div class="empty">O histórico começa a ser montado quando a barra do tokenscope estiver ligada.</div>`;
   weekLine(r.seven_day_series || []);
   renderBars("limitWeeks", r.weeks, {
-    label: (x) => "Semana de " + x.week.slice(8, 10) + "/" + x.week.slice(5, 7), value: (x) => x.cost, fmt: (x) => usd(x.cost),
+    label: (x) => "Semana de " + x.week.slice(8, 10) + "/" + x.week.slice(5, 7), value: mv, fmt: (x) => mf(mv(x)), sub: (x) => byTok() ? usd(x.cost) : tokens(x.tokens) + " tokens",
   });
 }
 
@@ -472,14 +531,33 @@ function selectTab(name) {
 
 document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => { location.hash = b.dataset.tab; }));
 addEventListener("hashchange", () => selectTab(location.hash.slice(1)));
-document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => {
-  document.querySelectorAll(".seg button").forEach((x) => x.classList.toggle("on", x === b));
+document.querySelectorAll("#periodSeg button").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("#periodSeg button").forEach((x) => x.classList.toggle("on", x === b));
   state.days = +b.dataset.days;
   load();
 }));
 $("source").addEventListener("change", (e) => { state.source = e.target.value; load(); });
 $("project").addEventListener("change", (e) => { state.project = e.target.value; load(); });
 $("sessionBack").addEventListener("click", () => showSessionList(true));
+
+/** Marks the chosen measure and swaps the titles that depend on it. */
+function paintMetric() {
+  document.querySelectorAll("#metricSeg button").forEach((b) => {
+    const on = b.dataset.metric === state.metric;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
+  document.querySelectorAll("[data-tok]").forEach((n) => { n.textContent = byTok() ? n.dataset.tok : n.dataset.cost; });
+}
+document.querySelectorAll("#metricSeg button").forEach((b) => b.addEventListener("click", () => {
+  if (state.metric === b.dataset.metric) return;
+  state.metric = b.dataset.metric;
+  localStorage.setItem("tokenscope-metric", state.metric);
+  paintMetric();
+  showSessionList(true);
+  refresh();
+}));
+paintMetric();
 $("dailyTableBtn").addEventListener("click", () => {
   const show = $("dailyTable").hidden;
   $("dailyTable").hidden = !show;

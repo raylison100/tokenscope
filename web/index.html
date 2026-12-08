@@ -20,6 +20,10 @@ document.documentElement.dataset.theme = localStorage.getItem("tokenscope-theme"
     </div>
     <div class="status">
       <span id="lastScan"></span>
+      <div class="seg" id="metricSeg" role="group" aria-label="Medir por">
+        <button type="button" data-metric="tokens" title="Volume de tokens: o que pesa nos limites do plano">Tokens</button>
+        <button type="button" data-metric="cost" title="Equivalente em dólar pelo preço de tabela da API">Custo</button>
+      </div>
       <button id="themeBtn" type="button" class="icon" aria-label="Trocar tema"></button>
     </div>
   </header>
@@ -34,7 +38,7 @@ document.documentElement.dataset.theme = localStorage.getItem("tokenscope-theme"
       <button role="tab" data-tab="models">Modelos e agentes</button>
     </nav>
     <nav class="filters" aria-label="Filtros">
-      <div class="seg" role="group" aria-label="Período">
+      <div class="seg" id="periodSeg" role="group" aria-label="Período">
         <button type="button" data-days="1">Hoje</button>
         <button type="button" data-days="7" title="Últimos 7 dias">7d</button>
         <button type="button" data-days="30" class="on" title="Últimos 30 dias">30d</button>
@@ -50,12 +54,12 @@ document.documentElement.dataset.theme = localStorage.getItem("tokenscope-theme"
     <section class="panel" data-panel="overview" role="tabpanel">
       <div class="kpis" id="kpis"><div class="empty">Carregando os dados...</div></div>
       <div class="card">
-        <div class="card-head"><h2>Quando você mais gasta</h2><p class="muted">Custo por dia da semana e hora</p></div>
+        <div class="card-head"><h2 data-tok="Quando você mais consome" data-cost="Quando você mais gasta">Quando você mais consome</h2><p class="muted" data-tok="Tokens por dia da semana e hora" data-cost="Custo por dia da semana e hora">Tokens por dia da semana e hora</p></div>
         <div id="heatmap"></div>
       </div>
       <div class="card grow">
         <div class="card-head row">
-          <div><h2>Custo por dia</h2><p class="muted">Estimado pelo preço de tabela da API, dividido pelo tipo de token</p></div>
+          <div><h2 data-tok="Tokens por dia" data-cost="Custo por dia">Tokens por dia</h2><p class="muted" data-tok="Divididos pelo tipo: releitura do contexto, contexto novo, entrada e saída" data-cost="Estimado pelo preço de tabela da API, dividido pelo tipo de token">Divididos pelo tipo: releitura do contexto, contexto novo, entrada e saída</p></div>
           <button id="dailyTableBtn" type="button" class="ghost">Ver em tabela</button>
         </div>
         <div id="legend" class="legend"></div>
@@ -68,7 +72,7 @@ document.documentElement.dataset.theme = localStorage.getItem("tokenscope-theme"
       <div class="gauges" id="gauges"><div class="empty">Carregando os limites...</div></div>
       <div class="split">
         <div class="card scroll">
-          <div class="card-head"><h2>Por que a janela de 5 horas está assim</h2><p class="muted">O que consumiu a janela atual, pelo custo equivalente de cada resposta</p></div>
+          <div class="card-head"><h2>Por que a janela de 5 horas está assim</h2><p class="muted" data-tok="O que consumiu a janela atual, em tokens" data-cost="O que consumiu a janela atual, pelo custo equivalente de cada resposta">O que consumiu a janela atual, em tokens</p></div>
           <div id="limitTips"></div>
           <div class="card-head sub"><h2>Sessões nesta janela</h2><p class="muted">Clique para ver onde a sessão gastou</p></div>
           <div id="limSessions"></div>
@@ -82,7 +86,7 @@ document.documentElement.dataset.theme = localStorage.getItem("tokenscope-theme"
           <div id="limitHistory" class="table-wrap"></div>
           <div class="card-head sub"><h2>Limite semanal</h2><p class="muted">Percentual usado ao longo da semana</p></div>
           <div id="limitWeek"></div>
-          <div class="card-head sub"><h2>Custo por semana</h2><p class="muted">Últimas 9 semanas, pelo preço de tabela da API</p></div>
+          <div class="card-head sub"><h2 data-tok="Tokens por semana" data-cost="Custo por semana">Tokens por semana</h2><p class="muted" data-tok="Últimas 9 semanas" data-cost="Últimas 9 semanas, pelo preço de tabela da API">Últimas 9 semanas</p></div>
           <div id="limitWeeks"></div>
         </div>
       </div>
@@ -91,11 +95,11 @@ document.documentElement.dataset.theme = localStorage.getItem("tokenscope-theme"
     <section class="panel" data-panel="act" role="tabpanel" hidden>
       <div class="split">
         <div class="card scroll">
-          <div class="card-head"><h2>O que mais pesa no período</h2><p class="muted">Ordenado pelo valor; cada item diz o que fazer</p></div>
+          <div class="card-head"><h2>O que mais pesa no período</h2><p class="muted" data-tok="Ordenado pelos tokens; cada item diz o que fazer" data-cost="Ordenado pelo valor; cada item diz o que fazer">Ordenado pelos tokens; cada item diz o que fazer</p></div>
           <div id="insights"></div>
         </div>
         <div class="card">
-          <div class="card-head"><h2>Custo pelo tamanho do contexto</h2><p class="muted">Quanto maior a conversa enviada em cada resposta, mais caro cada passo</p></div>
+          <div class="card-head"><h2 data-tok="Tokens pelo tamanho do contexto" data-cost="Custo pelo tamanho do contexto">Tokens pelo tamanho do contexto</h2><p class="muted">Quanto maior a conversa enviada em cada resposta, mais caro cada passo</p></div>
           <div id="buckets"></div>
           <div class="card-head sub"><h2>Pergunte ao Claude</h2></div>
           <p class="muted">Registre o MCP e peça ao Claude Code para analisar o seu consumo:</p>
@@ -113,7 +117,7 @@ document.documentElement.dataset.theme = localStorage.getItem("tokenscope-theme"
         </div>
         <div class="card scroll">
           <div class="card-head row">
-            <div><h2 id="sessionsTitle">Sessões mais caras</h2><p class="muted" id="sessionsHint">Clique numa sessão para ver onde ela gastou</p></div>
+            <div><h2 id="sessionsTitle">Sessões que mais consumiram</h2><p class="muted" id="sessionsHint">Clique numa sessão para ver por que ela pesou</p></div>
             <button id="sessionBack" type="button" class="ghost" hidden>Voltar à lista</button>
           </div>
           <div id="sessions" class="table-wrap"></div>
@@ -141,16 +145,16 @@ document.documentElement.dataset.theme = localStorage.getItem("tokenscope-theme"
 
     <section class="panel" data-panel="models" role="tabpanel" hidden>
       <div class="cols2">
-        <div class="card"><div class="card-head"><h2>Modelos</h2><p class="muted">Custo por modelo usado</p></div><div id="models"></div></div>
-        <div class="card"><div class="card-head"><h2>Conversa principal e subagentes</h2><p class="muted">Custo de cada tipo de agente</p></div><div id="agents"></div></div>
-        <div class="card"><div class="card-head"><h2>Esforço</h2><p class="muted">Custo por nível de esforço pedido ao modelo</p></div><div id="efforts"></div></div>
+        <div class="card"><div class="card-head"><h2>Modelos</h2><p class="muted" data-tok="Tokens por modelo usado" data-cost="Custo por modelo usado">Tokens por modelo usado</p></div><div id="models"></div></div>
+        <div class="card"><div class="card-head"><h2>Conversa principal e subagentes</h2><p class="muted" data-tok="Tokens de cada tipo de agente" data-cost="Custo de cada tipo de agente">Tokens de cada tipo de agente</p></div><div id="agents"></div></div>
+        <div class="card"><div class="card-head"><h2>Esforço</h2><p class="muted" data-tok="Tokens por nível de esforço pedido ao modelo" data-cost="Custo por nível de esforço pedido ao modelo">Tokens por nível de esforço pedido ao modelo</p></div><div id="efforts"></div></div>
         <div class="card"><div class="card-head"><h2>Onde o Claude rodou</h2><p class="muted">Terminal, app desktop, extensão ou SDK</p></div><div id="entrypoints"></div></div>
       </div>
     </section>
 
   </main>
 
-  <footer class="muted">Os dados ficam só nesta máquina. Custo em dólar pelo preço de tabela da API; em plano de assinatura ele mostra o equivalente, não o que é cobrado.</footer>
+  <footer class="muted">Os dados ficam só nesta máquina. Tokens contados dos logs do Claude Code. O custo em dólar é o preço de tabela da API; em plano de assinatura ele mostra o equivalente, não o que é cobrado.</footer>
 </div>
 <div id="tip" class="tip" role="tooltip" hidden></div>
 <script src="app.js"></script>

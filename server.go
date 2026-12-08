@@ -62,7 +62,7 @@ func localOnly(next http.Handler) http.Handler {
 
 func queryFromRequest(r *http.Request) Query {
 	v := r.URL.Query()
-	return Query{From: v.Get("from"), To: v.Get("to"), Source: v.Get("source"), Project: v.Get("project")}
+	return Query{From: v.Get("from"), To: v.Get("to"), Source: v.Get("source"), Project: v.Get("project"), Order: v.Get("order")}
 }
 
 func writeJSON(w http.ResponseWriter, v any, err error) {
@@ -82,7 +82,7 @@ func (s *Server) handleFilters(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, nil, err)
 		return
 	}
-	if res["projects"], err = Rows(s.db, `SELECT project, SUM(cost) AS cost FROM messages GROUP BY project ORDER BY cost DESC`); err != nil {
+	if res["projects"], err = Rows(s.db, `SELECT project, SUM(cost) AS cost, SUM(input + output + cw5 + cw1h + cread) AS tokens FROM messages GROUP BY project ORDER BY tokens DESC`); err != nil {
 		writeJSON(w, nil, err)
 		return
 	}
@@ -128,16 +128,18 @@ func (s *Server) handleLive(w http.ResponseWriter, r *http.Request) {
 		s.widget.Store(time.Now().Unix())
 	}
 	res := map[string]any{"today": 0.0, "session": nil}
-	var today sql.NullFloat64
-	if err := s.db.QueryRow(`SELECT SUM(cost) FROM messages WHERE day = strftime('%Y-%m-%d', 'now', 'localtime')`).Scan(&today); err != nil {
+	var today, todayTok sql.NullFloat64
+	if err := s.db.QueryRow(`SELECT SUM(cost), SUM(input + output + cw5 + cw1h + cread) FROM messages WHERE day = strftime('%Y-%m-%d', 'now', 'localtime')`).Scan(&today, &todayTok); err != nil {
 		writeJSON(w, nil, err)
 		return
 	}
 	res["today"] = today.Float64
+	res["today_tokens"] = todayTok.Float64
 	res["limits"] = LiveLimits(s.db, time.Now().Unix())
 	res["native"] = nativeWidget
 	rows, err := Rows(s.db, `WITH last AS (SELECT session_id FROM messages WHERE sidechain = 0 ORDER BY ts DESC LIMIT 1)
-		SELECT m.session_id AS id, m.project, SUM(m.cost) AS cost, MAX(m.ts) AS last_ts,
+		SELECT m.session_id AS id, m.project, SUM(m.cost) AS cost, SUM(m.input + m.output + m.cw5 + m.cw1h + m.cread) AS tokens, MAX(m.ts) AS last_ts,
+		(SELECT COUNT(*) FROM compactions c WHERE c.session_id = m.session_id) AS compactions,
 			(SELECT input + cw5 + cw1h + cread FROM messages WHERE session_id = m.session_id AND sidechain = 0 ORDER BY ts DESC LIMIT 1) AS context,
 			(SELECT model FROM messages WHERE session_id = m.session_id AND sidechain = 0 ORDER BY ts DESC LIMIT 1) AS model,
 			COALESCE((SELECT title FROM titles WHERE session_id = m.session_id), (SELECT first_prompt FROM sessions WHERE id = m.session_id), '') AS title

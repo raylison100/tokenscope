@@ -119,23 +119,30 @@ func LiveLimits(db *sql.DB, now int64) map[string]any {
 func windowBreakdown(db *sql.DB, from, to int64) (map[string]any, error) {
 	out := map[string]any{"from": from, "to": to}
 	queries := []struct{ key, sql string }{
-		{"totals", `SELECT COALESCE(SUM(cost), 0) AS cost, COUNT(*) AS responses, COUNT(DISTINCT session_id) AS sessions,
+		{"totals", `SELECT COALESCE(SUM(cost), 0) AS cost, COALESCE(SUM(input + output + cw5 + cw1h + cread), 0) AS tokens,
+			COALESCE(SUM(cread), 0) AS cache_read_tokens, COUNT(*) AS responses, COUNT(DISTINCT session_id) AS sessions,
 			COALESCE(AVG(input + cw5 + cw1h + cread), 0) AS avg_context,
 			COALESCE(SUM(CASE WHEN sidechain = 1 THEN cost END), 0) AS subagent_cost,
 			COALESCE(SUM(cost_cr), 0) AS cache_read_cost, COALESCE(SUM(cost_cw), 0) AS cache_write_cost
 			FROM messages WHERE ts >= ? AND ts < ?`},
-		{"sessions", `SELECT m.session_id AS id, m.project, COALESCE(s.first_prompt, '') AS first_prompt, SUM(m.cost) AS cost,
+		{"sessions", `SELECT m.session_id AS id, m.project, COALESCE((SELECT title FROM titles WHERE session_id = m.session_id), s.first_prompt, '') AS first_prompt,
+			SUM(m.cost) AS cost, SUM(m.input + m.output + m.cw5 + m.cw1h + m.cread) AS tokens,
+			(SELECT COUNT(*) FROM compactions c WHERE c.session_id = m.session_id AND c.ts >= ? AND c.ts < ?) AS compactions,
 			COUNT(*) AS responses, MAX(m.input + m.cw5 + m.cw1h + m.cread) AS peak_context, MIN(m.ts) AS first_ts, MAX(m.ts) AS last_ts
 			FROM messages m LEFT JOIN sessions s ON s.id = m.session_id WHERE m.ts >= ? AND m.ts < ?
 			GROUP BY m.session_id ORDER BY cost DESC LIMIT 8`},
-		{"models", `SELECT model, SUM(cost) AS cost, COUNT(*) AS responses FROM messages WHERE ts >= ? AND ts < ? GROUP BY model ORDER BY cost DESC LIMIT 6`},
-		{"projects", `SELECT project, SUM(cost) AS cost, COUNT(DISTINCT session_id) AS sessions FROM messages WHERE ts >= ? AND ts < ? GROUP BY project ORDER BY cost DESC LIMIT 6`},
+		{"models", `SELECT model, SUM(cost) AS cost, SUM(input + output + cw5 + cw1h + cread) AS tokens, COUNT(*) AS responses FROM messages WHERE ts >= ? AND ts < ? GROUP BY model ORDER BY cost DESC LIMIT 6`},
+		{"projects", `SELECT project, SUM(cost) AS cost, SUM(input + output + cw5 + cw1h + cread) AS tokens, COUNT(DISTINCT session_id) AS sessions FROM messages WHERE ts >= ? AND ts < ? GROUP BY project ORDER BY cost DESC LIMIT 6`},
 		{"tools", `SELECT t.tool, COUNT(*) AS calls, SUM(t.result_chars) AS result_chars FROM tool_calls t JOIN messages m ON m.key = t.msg_key
 			WHERE m.ts >= ? AND m.ts < ? GROUP BY t.tool ORDER BY result_chars DESC LIMIT 6`},
-		{"hours", `SELECT (ts / 1800) * 1800 AS slot, SUM(cost) AS cost FROM messages WHERE ts >= ? AND ts < ? GROUP BY slot ORDER BY slot`},
+		{"hours", `SELECT (ts / 1800) * 1800 AS slot, SUM(cost) AS cost, SUM(input + output + cw5 + cw1h + cread) AS tokens FROM messages WHERE ts >= ? AND ts < ? GROUP BY slot ORDER BY slot`},
 	}
 	for _, q := range queries {
-		rows, err := Rows(db, q.sql, from, to)
+		args := []any{from, to}
+		if q.key == "sessions" {
+			args = []any{from, to, from, to}
+		}
+		rows, err := Rows(db, q.sql, args...)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", q.key, err)
 		}
@@ -164,7 +171,7 @@ func LimitReport(db *sql.DB, now int64) (map[string]any, error) {
 			return nil, err
 		}
 		delete(b, "hours")
-		days, err := Rows(db, `SELECT day, SUM(cost) AS cost FROM messages WHERE ts >= ? GROUP BY day ORDER BY day`, l.weekRes.Int64-sevenDays)
+		days, err := Rows(db, `SELECT day, SUM(cost) AS cost, SUM(input + output + cw5 + cw1h + cread) AS tokens FROM messages WHERE ts >= ? GROUP BY day ORDER BY day`, l.weekRes.Int64-sevenDays)
 		if err != nil {
 			return nil, err
 		}
@@ -176,8 +183,10 @@ func LimitReport(db *sql.DB, now int64) (map[string]any, error) {
 				MIN(CASE WHEN five_pct >= 100 THEN ts END) AS hit_ts, MIN(ts) AS first_ts
 			FROM limits WHERE five_reset IS NOT NULL AND ts >= ? GROUP BY (five_reset + 30) / 60)
 		SELECT w.reset, w.max_pct, w.hit_ts, w.first_ts,
-			(SELECT COALESCE(SUM(cost), 0) FROM messages WHERE ts >= w.reset - ? AND ts < MIN(w.reset, ?)) AS cost
-		FROM w ORDER BY w.reset DESC LIMIT 40`, now-14*86400, fiveHours, now)
+				(SELECT COALESCE(SUM(cost), 0) FROM messages WHERE ts >= w.reset - ? AND ts < MIN(w.reset, ?)) AS cost,
+				(SELECT COALESCE(SUM(input + output + cw5 + cw1h + cread), 0) FROM messages WHERE ts >= w.reset - ? AND ts < MIN(w.reset, ?)) AS tokens,
+				(SELECT COUNT(*) FROM compactions WHERE ts >= w.reset - ? AND ts < MIN(w.reset, ?)) AS compactions
+		FROM w ORDER BY w.reset DESC LIMIT 40`, now-14*86400, fiveHours, now, fiveHours, now, fiveHours, now)
 	if err != nil {
 		return nil, err
 	}
@@ -188,17 +197,17 @@ func LimitReport(db *sql.DB, now int64) (map[string]any, error) {
 		return nil, err
 	}
 	res["seven_day_series"] = week
-	month, err := Rows(db, `SELECT date(day, '-6 days', 'weekday 1') AS week, SUM(cost) AS cost
+	month, err := Rows(db, `SELECT date(day, '-6 days', 'weekday 1') AS week, SUM(cost) AS cost, SUM(input + output + cw5 + cw1h + cread) AS tokens
 		FROM messages WHERE day >= date('now', 'localtime', '-63 days') GROUP BY week ORDER BY week`)
 	if err != nil {
 		return nil, err
 	}
 	res["weeks"] = month
-	var mc, pc sql.NullFloat64
-	_ = db.QueryRow(`SELECT SUM(cost) FROM messages WHERE day >= strftime('%Y-%m-01', 'now', 'localtime')`).Scan(&mc)
-	_ = db.QueryRow(`SELECT SUM(cost) FROM messages WHERE day >= strftime('%Y-%m-01', 'now', 'localtime', '-1 month')
-		AND day <= date('now', 'localtime', '-1 month')`).Scan(&pc)
-	res["month"] = map[string]any{"cost": mc.Float64, "previous_same_point": pc.Float64}
+	var mc, pc, mt, pt sql.NullFloat64
+	_ = db.QueryRow(`SELECT SUM(cost), SUM(input + output + cw5 + cw1h + cread) FROM messages WHERE day >= strftime('%Y-%m-01', 'now', 'localtime')`).Scan(&mc, &mt)
+	_ = db.QueryRow(`SELECT SUM(cost), SUM(input + output + cw5 + cw1h + cread) FROM messages WHERE day >= strftime('%Y-%m-01', 'now', 'localtime', '-1 month')
+		AND day <= date('now', 'localtime', '-1 month')`).Scan(&pc, &pt)
+	res["month"] = map[string]any{"cost": mc.Float64, "previous_same_point": pc.Float64, "tokens": mt.Float64, "previous_same_point_tokens": pt.Float64}
 	return res, nil
 }
 

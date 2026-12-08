@@ -60,7 +60,13 @@ type rawLine struct {
 	Effort           string `json:"effort"`
 	RequestID        string `json:"requestId"`
 	CustomTitle      string `json:"customTitle"`
-	Message          *struct {
+	Subtype          string `json:"subtype"`
+	CompactMetadata  *struct {
+		Trigger    string `json:"trigger"`
+		PreTokens  int64  `json:"preTokens"`
+		PostTokens int64  `json:"postTokens"`
+	} `json:"compactMetadata"`
+	Message *struct {
 		ID      string          `json:"id"`
 		Model   string          `json:"model"`
 		Usage   *rawUsage       `json:"usage"`
@@ -92,7 +98,10 @@ var (
 	markAssistant = []byte(`"type":"assistant"`)
 	markUser      = []byte(`"type":"user"`)
 	markTitle     = []byte(`"type":"custom-title"`)
+	markCompact   = []byte(`"compact_boundary"`)
 )
+
+const backfillKey = "backfill_v2"
 
 const upsertTitle = `INSERT INTO titles(session_id, title) VALUES(?, ?) ON CONFLICT(session_id) DO UPDATE SET title = excluded.title`
 
@@ -106,7 +115,7 @@ func (s *Scanner) ScanAll() (ScanStats, error) {
 	if err != nil {
 		return st, err
 	}
-	backfill := !s.titlesBackfilled()
+	backfill := !s.backfilled()
 	for _, r := range s.roots {
 		_ = filepath.WalkDir(r.Path, func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".jsonl") {
@@ -119,8 +128,8 @@ func (s *Scanner) ScanAll() (ScanStats, error) {
 			}
 			off := known[path]
 			if backfill && off > 0 {
-				if err := s.backfillTitles(path, off); err != nil {
-					log.Printf("erro lendo títulos de %s: %v", path, err)
+				if err := s.backfill(r.Label, path, off); err != nil {
+					log.Printf("erro relendo títulos e compactações de %s: %v", path, err)
 				}
 			}
 			if info.Size() == off {
@@ -141,40 +150,48 @@ func (s *Scanner) ScanAll() (ScanStats, error) {
 		})
 	}
 	if backfill {
-		_, _ = s.db.Exec(`INSERT INTO meta(k, v) VALUES('titles_backfill', '1') ON CONFLICT(k) DO NOTHING`)
+		_, _ = s.db.Exec(`INSERT INTO meta(k, v) VALUES(?, '1') ON CONFLICT(k) DO NOTHING`, backfillKey)
 	}
 	st.Duration = time.Since(start)
 	_, _ = s.db.Exec(`INSERT INTO meta(k, v) VALUES('last_scan', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v`, time.Now().Format(time.RFC3339))
 	return st, nil
 }
 
-func (s *Scanner) titlesBackfilled() bool {
+func (s *Scanner) backfilled() bool {
 	var v string
-	return s.db.QueryRow(`SELECT v FROM meta WHERE k = 'titles_backfill'`).Scan(&v) == nil
+	return s.db.QueryRow(`SELECT v FROM meta WHERE k = ?`, backfillKey).Scan(&v) == nil
 }
 
-// backfillTitles stores the session titles in the part of a file that was read before titles were kept.
-func (s *Scanner) backfillTitles(path string, limit int64) error {
+// backfill stores the session titles and compactions in the part of a file read before they were kept.
+func (s *Scanner) backfill(source, path string, limit int64) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	w, err := newWriter(tx, s.pricing, source)
+	if err != nil {
+		return err
+	}
+	defer w.close()
 	br := bufio.NewReaderSize(io.LimitReader(f, limit), 1<<20)
 	for {
 		line, err := br.ReadBytes('\n')
-		if bytes.Contains(line, markTitle) {
+		if bytes.Contains(line, markTitle) || bytes.Contains(line, markCompact) {
 			var rl rawLine
-			if json.Unmarshal(line, &rl) == nil && rl.Type == "custom-title" && rl.SessionID != "" {
-				if t := strings.TrimSpace(rl.CustomTitle); t != "" {
-					if _, err := s.db.Exec(upsertTitle, rl.SessionID, t); err != nil {
-						return err
-					}
+			if json.Unmarshal(line, &rl) == nil && rl.Type != "assistant" && rl.Type != "user" {
+				if _, herr := w.handle(&rl); herr != nil {
+					return herr
 				}
 			}
 		}
 		if err != nil {
-			return nil
+			return tx.Commit()
 		}
 	}
 }
@@ -226,7 +243,7 @@ func (s *Scanner) ingestFile(source, path string, offset int64) (int, int64, err
 			break
 		}
 		pos += int64(len(line))
-		if !bytes.Contains(line, markAssistant) && !bytes.Contains(line, markUser) && !bytes.Contains(line, markTitle) {
+		if !bytes.Contains(line, markAssistant) && !bytes.Contains(line, markUser) && !bytes.Contains(line, markTitle) && !bytes.Contains(line, markCompact) {
 			continue
 		}
 		var rl rawLine
@@ -256,6 +273,7 @@ type writer struct {
 	result    *sql.Stmt
 	session   *sql.Stmt
 	title     *sql.Stmt
+	compact   *sql.Stmt
 	toolLimit int
 }
 
@@ -285,6 +303,10 @@ func newWriter(tx *sql.Tx, p *Pricing, source string) (*writer, error) {
 	if w.title, err = tx.Prepare(upsertTitle); err != nil {
 		return nil, err
 	}
+	if w.compact, err = tx.Prepare(`INSERT OR IGNORE INTO compactions(session_id, ts, source, project, day, kind, pre_tokens, post_tokens)
+		VALUES(?, ?, ?, COALESCE((SELECT project FROM sessions WHERE id = ?), ?), ?, ?, ?, ?)`); err != nil {
+		return nil, err
+	}
 	return w, nil
 }
 
@@ -294,6 +316,7 @@ func (w *writer) close() {
 	w.result.Close()
 	w.session.Close()
 	w.title.Close()
+	w.compact.Close()
 }
 
 // handle stores one parsed log line and reports whether it carried token usage.
@@ -304,6 +327,9 @@ func (w *writer) handle(rl *rawLine) (bool, error) {
 			return false, err
 		}
 		return false, nil
+	}
+	if rl.Type == "system" {
+		return false, w.handleCompact(rl)
 	}
 	if rl.Message == nil {
 		return false, nil
@@ -316,6 +342,28 @@ func (w *writer) handle(rl *rawLine) (bool, error) {
 		return false, w.handleUser(rl, project)
 	}
 	return false, nil
+}
+
+// handleCompact stores one context compaction: when, why and the context size before and after.
+func (w *writer) handleCompact(rl *rawLine) error {
+	if rl.Subtype != "compact_boundary" || rl.SessionID == "" {
+		return nil
+	}
+	ts, err := time.Parse(time.RFC3339Nano, rl.Timestamp)
+	if err != nil {
+		return nil
+	}
+	kind := "auto"
+	var pre, post int64
+	if m := rl.CompactMetadata; m != nil {
+		if m.Trigger != "" {
+			kind = m.Trigger
+		}
+		pre, post = m.PreTokens, m.PostTokens
+	}
+	_, err = w.compact.Exec(rl.SessionID, ts.Unix(), w.source, rl.SessionID, NormalizeProject(rl.Cwd),
+		ts.Local().Format("2006-01-02"), kind, pre, post)
+	return err
 }
 
 func (w *writer) handleAssistant(rl *rawLine, project string) (bool, error) {
