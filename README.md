@@ -58,7 +58,34 @@ Chrome ou o Edge instalado.
 
 ## Instalação
 
-Há três jeitos de usar. Os três leem os mesmos logs e o mesmo banco, então dá para combinar.
+### Em três passos
+
+1. No Claude Code, instale o plugin:
+   ```
+   /plugin install tokenscope --marketplace raylison100/tokenscope
+   ```
+2. Feche e abra o Claude Code. O plugin baixa o tokenscope, sobe o serviço e abre o widget.
+3. Ligue a barra de status, que é por onde chegam os limites de 5 horas e semanal:
+   ```
+   /tokenscope:barra
+   ```
+
+Os limites chegam pelo Claude Code do **terminal**: o app desktop não roda a barra de status.
+Como os limites são da conta, uma sessão no terminal já mostra o total, incluindo o que você
+gastou no app. O gasto, as sessões e o resto do painel vêm dos logs e funcionam com qualquer
+um dos dois.
+
+Para atualizar, o Claude Code não baixa versões novas de plugin sozinho:
+
+```
+/plugin marketplace update tokenscope
+/plugin update tokenscope@tokenscope
+```
+
+e feche e abra o Claude Code.
+
+Há três jeitos de usar, detalhados abaixo. Os três leem os mesmos logs e o mesmo banco, então
+dá para combinar.
 
 ### 1. Plugin do Claude Code (recomendado)
 
@@ -85,8 +112,7 @@ plano, abre o widget e registra o MCP sozinho. Ele traz quatro comandos:
 | `/tokenscope:barra` | liga a barra de status: gasto de hoje e da sessão, contexto e limites de 5 horas e semanal |
 | `/tokenscope:widget [ligar \| desligar]` | abre o widget, ou liga e desliga a abertura automática |
 
-No Windows, o plugin usa o Git Bash que o Claude Code já usa. Para atualizar:
-`/plugin update tokenscope@tokenscope`.
+No Windows, o plugin usa o Git Bash que o Claude Code já usa.
 
 ### 2. Extensão do Chrome
 
@@ -119,7 +145,13 @@ Linux e macOS:
 curl -fsSL https://github.com/raylison100/tokenscope/releases/latest/download/install.sh | sh
 ```
 
-Depois abra `http://localhost:7777`.
+Depois abra `http://localhost:7777`. Para o widget, rode `tokenscope widget`. Para os limites
+de 5 horas e semanal, ponha na chave `statusLine` do `~/.claude/settings.json` o comando
+`tokenscope statusline` (no Windows, com o caminho completo que o instalador mostra):
+
+```json
+"statusLine": { "type": "command", "command": "tokenscope statusline", "padding": 0, "refreshInterval": 30 }
+```
 
 O script baixa o binário da sua plataforma e roda `tokenscope install`, que copia o binário
 para uma pasta do usuário e registra o início automático. Também dá para baixar o binário
