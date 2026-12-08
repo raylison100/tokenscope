@@ -66,6 +66,11 @@ CREATE TABLE IF NOT EXISTS sessions (
 	first_prompt TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS titles (
+	session_id TEXT PRIMARY KEY,
+	title TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS files (
 	path TEXT PRIMARY KEY,
 	offset INTEGER NOT NULL,

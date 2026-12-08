@@ -40,6 +40,8 @@ const sample = `{"type":"user","sessionId":"s1","cwd":"/home/ana/app","timestamp
 {"type":"assistant","sessionId":"s1","cwd":"/home/ana/app","timestamp":"2026-12-01T10:00:05Z","requestId":"r1","message":{"id":"m1","model":"claude-opus-5-5","usage":{"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":1000,"cache_creation_input_tokens":200},"content":[{"type":"thinking","thinking":""}]}}
 {"type":"assistant","sessionId":"s1","cwd":"/home/ana/app","timestamp":"2026-12-01T10:00:06Z","requestId":"r1","message":{"id":"m1","model":"claude-opus-5-5","usage":{"input_tokens":10,"output_tokens":50,"cache_read_input_tokens":1000,"cache_creation_input_tokens":200},"content":[{"type":"tool_use","id":"t1","name":"mcp__plugin_x_kanzy__get_card","input":{}}]}}
 {"type":"user","sessionId":"s1","cwd":"/home/ana/app","timestamp":"2026-12-01T10:00:07Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"12345678"}]}}
+{"type":"custom-title","customTitle":"Login quebrado","sessionId":"s1"}
+{"type":"custom-title","customTitle":"Login quebrado no celular","sessionId":"s1"}
 `
 
 func TestIngestDeduplicatesAndIsIncremental(t *testing.T) {
@@ -81,6 +83,10 @@ func TestIngestDeduplicatesAndIsIncremental(t *testing.T) {
 	var prompt string
 	if err := db.QueryRow(`SELECT first_prompt FROM sessions WHERE id = 's1'`).Scan(&prompt); err != nil || prompt != "Corrige o login" {
 		t.Fatalf("primeiro pedido errado: %q %v", prompt, err)
+	}
+	var title string
+	if err := db.QueryRow(`SELECT title FROM titles WHERE session_id = 's1'`).Scan(&title); err != nil || title != "Login quebrado no celular" {
+		t.Fatalf("título da sessão errado: %q %v", title, err)
 	}
 
 	f, _ := os.OpenFile(logFile, os.O_APPEND|os.O_WRONLY, 0o644)

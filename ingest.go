@@ -59,6 +59,7 @@ type rawLine struct {
 	Entrypoint       string `json:"entrypoint"`
 	Effort           string `json:"effort"`
 	RequestID        string `json:"requestId"`
+	CustomTitle      string `json:"customTitle"`
 	Message          *struct {
 		ID      string          `json:"id"`
 		Model   string          `json:"model"`
@@ -90,6 +91,7 @@ type ScanStats struct {
 var (
 	markAssistant = []byte(`"type":"assistant"`)
 	markUser      = []byte(`"type":"user"`)
+	markTitle     = []byte(`"type":"custom-title"`)
 )
 
 // ScanAll reads every new line of every session file under the configured roots.
@@ -182,7 +184,7 @@ func (s *Scanner) ingestFile(source, path string, offset int64) (int, int64, err
 			break
 		}
 		pos += int64(len(line))
-		if !bytes.Contains(line, markAssistant) && !bytes.Contains(line, markUser) {
+		if !bytes.Contains(line, markAssistant) && !bytes.Contains(line, markUser) && !bytes.Contains(line, markTitle) {
 			continue
 		}
 		var rl rawLine
@@ -211,6 +213,7 @@ type writer struct {
 	tool      *sql.Stmt
 	result    *sql.Stmt
 	session   *sql.Stmt
+	title     *sql.Stmt
 	toolLimit int
 }
 
@@ -237,6 +240,9 @@ func newWriter(tx *sql.Tx, p *Pricing, source string) (*writer, error) {
 	if w.session, err = tx.Prepare(`INSERT OR IGNORE INTO sessions(id, source, project, first_prompt) VALUES(?,?,?,?)`); err != nil {
 		return nil, err
 	}
+	if w.title, err = tx.Prepare(`INSERT INTO titles(session_id, title) VALUES(?, ?) ON CONFLICT(session_id) DO UPDATE SET title = excluded.title`); err != nil {
+		return nil, err
+	}
 	return w, nil
 }
 
@@ -245,10 +251,18 @@ func (w *writer) close() {
 	w.tool.Close()
 	w.result.Close()
 	w.session.Close()
+	w.title.Close()
 }
 
 // handle stores one parsed log line and reports whether it carried token usage.
 func (w *writer) handle(rl *rawLine) (bool, error) {
+	if rl.Type == "custom-title" {
+		if t := strings.TrimSpace(rl.CustomTitle); t != "" && rl.SessionID != "" {
+			_, err := w.title.Exec(rl.SessionID, t)
+			return false, err
+		}
+		return false, nil
+	}
 	if rl.Message == nil {
 		return false, nil
 	}

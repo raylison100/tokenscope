@@ -35,11 +35,18 @@ function meter(bar, pct) {
   bar.parentElement.classList.toggle("crit", pct >= 90);
 }
 
+/** Shows the session name when it is known and a session item is on. */
+function showSessionName() {
+  const on = new Set(items());
+  $("sessionName").hidden = (!on.has("session") && !on.has("context")) || !$("sessionName").textContent;
+}
+
 /** Shows only the chosen items and fits a popup window to the content. */
 function applyItems() {
   const on = new Set(items());
   for (const el of document.querySelectorAll("[data-item]")) el.hidden = !on.has(el.dataset.item);
   $("limitsBox").hidden = !on.has("five") && !on.has("week");
+  showSessionName();
   fit();
 }
 
@@ -115,12 +122,17 @@ function render(live) {
     const limit = ctx > 200000 ? 1000000 : 200000;
     $("ctx").textContent = `${thousands(ctx)} de ${thousands(limit)}`;
     meter($("ctxBar"), (ctx / limit) * 100);
+    const name = String(s.title || "").replace(/\s+/g, " ").trim();
+    $("sessionName").textContent = name;
+    $("sessionName").title = name;
   } else {
+    $("sessionName").textContent = "";
     $("project").textContent = "Nenhuma sessão ainda";
     $("scost").textContent = "";
     $("ctx").textContent = "--";
     meter($("ctxBar"), 0);
   }
+  showSessionName();
   $("status").textContent = "Atualizado às " + new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   fit();
 }

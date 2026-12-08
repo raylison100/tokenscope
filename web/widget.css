@@ -61,6 +61,7 @@ body {
 .w-small { font-size: 11px; color: var(--text-secondary); }
 .w-small.alert { color: var(--warn); font-weight: 600; }
 .w-hint { line-height: 1.4; }
+.w-session-name { margin-top: -5px; }
 .w-ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .w-meter { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
 .w-meter span { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--bar); transition: width .4s; }

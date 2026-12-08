@@ -139,7 +139,8 @@ func (s *Server) handleLive(w http.ResponseWriter, r *http.Request) {
 	rows, err := Rows(s.db, `WITH last AS (SELECT session_id FROM messages WHERE sidechain = 0 ORDER BY ts DESC LIMIT 1)
 		SELECT m.session_id AS id, m.project, SUM(m.cost) AS cost, MAX(m.ts) AS last_ts,
 			(SELECT input + cw5 + cw1h + cread FROM messages WHERE session_id = m.session_id AND sidechain = 0 ORDER BY ts DESC LIMIT 1) AS context,
-			(SELECT model FROM messages WHERE session_id = m.session_id AND sidechain = 0 ORDER BY ts DESC LIMIT 1) AS model
+			(SELECT model FROM messages WHERE session_id = m.session_id AND sidechain = 0 ORDER BY ts DESC LIMIT 1) AS model,
+			COALESCE((SELECT title FROM titles WHERE session_id = m.session_id), (SELECT first_prompt FROM sessions WHERE id = m.session_id), '') AS title
 		FROM messages m WHERE m.session_id = (SELECT session_id FROM last) GROUP BY m.session_id, m.project`)
 	if err != nil {
 		writeJSON(w, nil, err)
