@@ -37,7 +37,11 @@ if [ ! -f "$bin" ] || [ "$(cat "$data/version" 2>/dev/null)" != "$ver" ]; then
   [ -f "$bin" ] && mv -f "$bin" "$bin.old" 2>/dev/null
   mv -f "$tmp" "$bin" || { rm -f "$tmp"; echo "tokenscope: não consegui gravar $bin" >&2; exit 0; }
   printf '%s' "$ver" > "$data/version"
+  fresh=1
 fi
 
 "$bin" start >/dev/null 2>&1 || echo "tokenscope: o serviço não iniciou; rode \"$bin\" serve para ver o erro" >&2
+if [ "${fresh:-0}" = 1 ]; then
+  echo "O plugin tokenscope acabou de baixar a versão $ver. Se as ferramentas do MCP tokenscope não estiverem disponíveis nesta sessão, diga ao usuário que elas aparecem ao reconectar o servidor em /mcp ou na próxima sessão."
+fi
 exit 0
