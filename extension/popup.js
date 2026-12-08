@@ -33,9 +33,12 @@ function renderOffline() {
   $("open").hidden = true;
   $("content").innerHTML = `<div class="off">
     <p><b>O tokenscope não está rodando nesta máquina.</b></p>
-    <p class="muted">A extensão mostra os dados que o tokenscope lê dos logs do Claude Code. Instale uma vez ${win ? "no PowerShell" : "no terminal"}:</p>
+    <p class="muted">A extensão mostra os dados que o tokenscope lê dos logs do Claude Code. Instale uma vez, de um destes jeitos.</p>
+    <p class="muted">Pelo plugin, dentro do Claude Code (o serviço sobe a cada sessão):</p>
+    <code>/plugin install tokenscope --marketplace raylison100/tokenscope</code>
+    <p class="muted">Ou direto ${win ? "no PowerShell" : "no terminal"} (o serviço inicia junto com o sistema):</p>
     <code>${cmd}</code>
-    <p class="muted">Ele fica rodando em segundo plano e inicia junto com o sistema. Depois é só abrir a extensão de novo.</p>
+    <p class="muted">Depois é só abrir a extensão de novo.</p>
     <a class="btn" href="https://github.com/raylison100/tokenscope#instalação" target="_blank" rel="noopener">Ver instruções</a>
   </div>`;
   $("footer").textContent = "";

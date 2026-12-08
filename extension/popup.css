@@ -57,3 +57,4 @@ main { padding: 12px 14px 4px; }
 .off code { display: block; background: var(--surface-2); border: 1px solid var(--border); border-radius: 7px; padding: 7px 9px; font-size: 11px; margin: 4px 0 10px; word-break: break-all; user-select: all; }
 .off .muted { color: var(--muted); font-size: 12px; }
 footer { padding: 6px 14px 12px; color: var(--muted); font-size: 11px; }
+[hidden] { display: none !important; }
