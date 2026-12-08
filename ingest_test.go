@@ -88,6 +88,15 @@ func TestIngestDeduplicatesAndIsIncremental(t *testing.T) {
 	if err := db.QueryRow(`SELECT title FROM titles WHERE session_id = 's1'`).Scan(&title); err != nil || title != "Login quebrado no celular" {
 		t.Fatalf("título da sessão errado: %q %v", title, err)
 	}
+	if _, err := db.Exec(`DELETE FROM titles; DELETE FROM meta WHERE k = 'titles_backfill'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sc.ScanAll(); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(`SELECT title FROM titles WHERE session_id = 's1'`).Scan(&title); err != nil || title != "Login quebrado no celular" {
+		t.Fatalf("títulos de arquivos já lidos não foram recuperados: %q %v", title, err)
+	}
 
 	f, _ := os.OpenFile(logFile, os.O_APPEND|os.O_WRONLY, 0o644)
 	_, _ = f.WriteString(`":1}` + "\n" + `{"type":"assistant","sessionId":"s1","cwd":"/home/ana/app","timestamp":"2026-12-01T10:01:00Z","requestId":"r2","message":{"id":"m2","model":"claude-opus-5-5","usage":{"input_tokens":1,"output_tokens":7},"content":[]}}` + "\n")
