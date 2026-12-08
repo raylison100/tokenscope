@@ -24,6 +24,7 @@ PROJECTS = {
 WEIGHT = {"/home/dev/projetos/loja-online": 5, "/home/dev/projetos/api-pagamentos": 4, "/home/dev/projetos/app-mobile": 2,
           "/home/dev/projetos/site-institucional": 1, "/home/dev/projetos/dados-relatorios": 1}
 MODELS = [("claude-opus-5-5", 6), ("claude-sonnet-5-5", 3), ("claude-haiku-5-5", 1)]
+DURATIONS = [290, 280, 270, 255, 240, 230, 215, 205, 190, 180, 170]
 TOOLS = [("Read", 2000, 40000, 6), ("Bash", 300, 20000, 5), ("Grep", 800, 15000, 4), ("Edit", 100, 400, 4),
          ("mcp__github__search_code", 4000, 60000, 1), ("WebFetch", 3000, 30000, 1)]
 
@@ -85,6 +86,12 @@ def session(out_dir, start, responses, heavy=False):
     return t
 
 
+def windows(now_ts):
+    """Lists the past 5-hour windows as (reset, minutes until 100%)."""
+    reset = now_ts + 100 * 60
+    return [(reset - (len(DURATIONS) - i) * 7 * 3600, took) for i, took in enumerate(DURATIONS)]
+
+
 def logs(root):
     random.seed(7)
     out = os.path.join(root, "projects")
@@ -99,6 +106,11 @@ def logs(root):
             if start > now - timedelta(hours=4):
                 continue
             session(out, start, random.randint(15, 90))
+    for reset, took in windows(int(now.timestamp())):
+        start = datetime.fromtimestamp(reset - 5 * 3600).astimezone()
+        if start + timedelta(minutes=took) < now - timedelta(hours=4):
+            session(out, start + timedelta(minutes=5), took // 3, heavy=took < 220)
+            session(out, start + timedelta(minutes=took // 2), took // 4)
     session(out, now - timedelta(hours=3, minutes=10), 150, heavy=True)
     session(out, now - timedelta(hours=2, minutes=20), 40)
     session(out, now - timedelta(hours=1, minutes=30), 35)
@@ -109,10 +121,8 @@ def limits(root):
     now = int(time.time())
     rows = []
     week_reset = now + int(2.6 * 86400)
-    durations = [290, 280, 270, 255, 240, 230, 215, 205, 190, 180, 170]
     reset = now + 100 * 60
-    for i, took in enumerate(durations):
-        r = reset - (len(durations) - i) * 7 * 3600
+    for r, took in windows(now):
         start = r - 5 * 3600
         for m in range(0, took + 1, 30):
             rows.append((start + m * 60, min(100.0, round(100.0 * m / took, 1)), r, None, None))
