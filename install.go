@@ -38,7 +38,7 @@ func Install(cfg config) error {
 func Uninstall() error {
 	switch runtime.GOOS {
 	case "windows":
-		stopOthers("tokenscope.exe")
+		stopService(installedPath())
 		return exec.Command("reg", "delete", `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, "/v", "tokenscope", "/f").Run()
 	case "darwin":
 		plist := filepath.Join(os.Getenv("HOME"), "Library", "LaunchAgents", "com.tokenscope.agent.plist")
@@ -51,32 +51,36 @@ func Uninstall() error {
 	}
 }
 
+// installedPath returns where install copies the binary for the current user.
+func installedPath() string {
+	name := "tokenscope"
+	if runtime.GOOS == "windows" {
+		return filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs", "tokenscope", name+".exe")
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".local", "bin", name)
+}
+
 func installBinary() (string, error) {
 	self, err := os.Executable()
 	if err != nil {
 		return "", err
 	}
-	home, _ := os.UserHomeDir()
-	var dir string
-	switch runtime.GOOS {
-	case "windows":
-		dir = filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs", "tokenscope")
-	default:
-		dir = filepath.Join(home, ".local", "bin")
-	}
-	name := "tokenscope"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
-	dest := filepath.Join(dir, name)
+	dest := installedPath()
 	if same, _ := filepath.Abs(self); same == dest {
 		return dest, nil
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return "", err
 	}
 	if runtime.GOOS == "windows" {
-		stopOthers(name)
+		stopService(dest)
+		_ = os.Remove(dest + ".old")
+		if err := os.Remove(dest); err != nil && !os.IsNotExist(err) {
+			if err := os.Rename(dest, dest+".old"); err != nil {
+				return "", fmt.Errorf("não consegui substituir %s: %w", dest, err)
+			}
+		}
 	}
 	in, err := os.Open(self)
 	if err != nil {
@@ -162,7 +166,13 @@ func installMac(dest string, args []string) error {
 	return exec.Command("launchctl", "load", "-w", path).Run()
 }
 
-// stopOthers ends every running copy of the named executable except the current process.
-func stopOthers(name string) {
-	_ = exec.Command("taskkill", "/F", "/FI", "IMAGENAME eq "+name, "/FI", fmt.Sprintf("PID ne %d", os.Getpid())).Run()
+// stopService ends the background "serve" started from the installed binary, leaving MCP servers and other copies running.
+func stopService(dest string) {
+	script := `Get-CimInstance Win32_Process -Filter "Name='tokenscope.exe'" | ` +
+		`Where-Object { $_.ProcessId -ne [int]$env:TS_SELF -and $_.ExecutablePath -eq $env:TS_DEST -and $_.CommandLine -match '\sserve(\s|$)' } | ` +
+		`ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`
+	cmd := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", script)
+	cmd.Env = append(os.Environ(), "TS_DEST="+dest, fmt.Sprintf("TS_SELF=%d", os.Getpid()))
+	hideWindow(cmd)
+	_ = cmd.Run()
 }
