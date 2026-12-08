@@ -84,3 +84,7 @@ body {
 }
 
 .w-note { margin: 0; padding: 10px 12px; color: var(--text-secondary); font-size: 12px; background: var(--page); }
+
+@media (prefers-reduced-motion: reduce) {
+  .w-meter span { transition: none; }
+}

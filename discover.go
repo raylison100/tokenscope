@@ -9,8 +9,8 @@ import (
 	"unicode/utf16"
 )
 
-// DiscoverRoots finds every Claude Code projects folder reachable from this machine.
-func DiscoverRoots(extra []string) []Root {
+// DiscoverRoots finds every Claude Code projects folder reachable from this machine, or only the extra ones when auto is false.
+func DiscoverRoots(extra []string, auto bool) []Root {
 	var roots []Root
 	seen := map[string]bool{}
 	add := func(label, path string) {
@@ -27,14 +27,18 @@ func DiscoverRoots(extra []string) []Root {
 	}
 
 	local := localLabel()
-	if dir := os.Getenv("CLAUDE_CONFIG_DIR"); dir != "" {
+	if !auto {
+		local = "-"
+	}
+	if dir := os.Getenv("CLAUDE_CONFIG_DIR"); dir != "" && auto {
 		add(local, filepath.Join(dir, "projects"))
 	}
-	if home, err := os.UserHomeDir(); err == nil {
+	if home, err := os.UserHomeDir(); err == nil && auto {
 		add(local, filepath.Join(home, ".claude", "projects"))
 	}
 
 	switch {
+	case !auto:
 	case runtime.GOOS == "windows":
 		for _, distro := range wslDistros() {
 			base := `\\wsl.localhost\` + distro

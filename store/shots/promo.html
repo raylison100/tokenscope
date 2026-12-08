@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Imagem promocional</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; overflow: hidden; width: 100vw; height: 100vh; }
+  body {
+    font-family: "Segoe UI", system-ui, sans-serif; color: #f8f8f2; display: flex; align-items: center; gap: 6%;
+    padding: 0 7%;
+    background: radial-gradient(70% 90% at 10% -10%, #5a45a8 0%, transparent 65%), linear-gradient(160deg, #1d1b2b 0%, #251f3d 100%);
+  }
+  .text { flex: 1 1 auto; min-width: 0; }
+  .brand { display: flex; align-items: center; gap: .35em; font-weight: 700; letter-spacing: -0.02em; }
+  .brand img { width: 1.1em; height: 1.1em; }
+  h1 { margin: .35em 0 0; font-weight: 700; line-height: 1.12; letter-spacing: -0.02em; }
+  p { margin: .6em 0 0; color: #c9c6e4; line-height: 1.35; }
+  .meters { flex: 0 0 auto; background: #282a36; border-radius: 14px; padding: 22px 24px; box-shadow: 0 24px 60px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .1); width: 380px; }
+  .row { display: flex; justify-content: space-between; font-size: 20px; margin-top: 18px; }
+  .row:first-child { margin-top: 0; }
+  .row b { font-weight: 700; }
+  .bar { height: 8px; border-radius: 4px; background: #3a3c4e; margin-top: 8px; }
+  .bar span { display: block; height: 100%; border-radius: 4px; }
+  .note { font-size: 15px; margin-top: 8px; color: #f0a63a; font-weight: 600; }
+  .sub { font-size: 15px; margin-top: 8px; color: #a4a9cc; }
+  body.small { padding: 0 64px; }
+  body.small .brand { font-size: 56px; }
+  body.small h1 { font-size: 54px; }
+  body.small p { font-size: 30px; }
+  body.small .meters { display: none; }
+  body.large .brand { font-size: 40px; }
+  body.large h1 { font-size: 54px; }
+  body.large p { font-size: 24px; }
+</style>
+</head>
+<body>
+<div class="text">
+  <div class="brand"><img id="icon" alt="">Tokenscope</div>
+  <h1>Seus limites do Claude Code sempre à vista</h1>
+  <p>Limite de 5 horas e semanal, gasto do dia e onde agir. Tudo local.</p>
+</div>
+<div class="meters">
+  <div class="row"><span>Limite de 5 horas</span><b>71%</b></div>
+  <div class="bar"><span style="width:71%;background:#f0a63a"></span></div>
+  <div class="note">Nesse ritmo estoura às 20:40</div>
+  <div class="row"><span>Limite semanal</span><b>64%</b></div>
+  <div class="bar"><span style="width:64%;background:#a78bfa"></span></div>
+  <div class="sub">Reinicia sexta às 09:42</div>
+  <div class="row"><span>Gasto hoje</span><b>US$ 55,13</b></div>
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  document.body.classList.add(q.get("size") || "small");
+  document.getElementById("icon").src = q.get("icon") || "icon.svg";
+</script>
+</body>
+</html>

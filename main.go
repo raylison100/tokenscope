@@ -28,6 +28,7 @@ type config struct {
 	roots    multiFlag
 	open     bool
 	ifClosed bool
+	onlyRoot bool
 }
 
 func main() {
@@ -42,6 +43,7 @@ func main() {
 	fset.StringVar(&cfg.dataDir, "data", DefaultDataDir(), "pasta do banco e do prices.json")
 	fset.DurationVar(&cfg.interval, "interval", time.Minute, "intervalo entre leituras dos logs")
 	fset.Var(&cfg.roots, "root", "pasta de projetos extra (rotulo=caminho), pode repetir")
+	fset.BoolVar(&cfg.onlyRoot, "only-roots", false, "lê só as pastas passadas em -root, sem procurar as do Claude Code")
 	fset.BoolVar(&cfg.open, "open", false, "abrir o painel no navegador ao iniciar")
 	fset.BoolVar(&cfg.ifClosed, "if-closed", false, "widget: abrir só se a abertura automática estiver ligada e nenhum widget estiver aberto")
 	fset.Usage = usage(fset)
@@ -54,7 +56,7 @@ func main() {
 	case "scan":
 		err = runScan(cfg)
 	case "roots":
-		for _, r := range DiscoverRoots(cfg.roots) {
+		for _, r := range DiscoverRoots(cfg.roots, !cfg.onlyRoot) {
 			fmt.Printf("%-16s %s\n", r.Label, r.Path)
 		}
 	case "mcp":
@@ -125,7 +127,7 @@ func setup(cfg config) (*Scanner, []Root, error) {
 	if err := Reprice(db, p); err != nil {
 		return nil, nil, err
 	}
-	roots := DiscoverRoots(cfg.roots)
+	roots := DiscoverRoots(cfg.roots, !cfg.onlyRoot)
 	for _, r := range roots {
 		log.Printf("lendo %s (%s)", r.Path, r.Label)
 	}

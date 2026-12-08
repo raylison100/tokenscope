@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Tela da loja</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 1280px; height: 800px; overflow: hidden; }
+  body {
+    font-family: "Segoe UI", system-ui, sans-serif; color: #f8f8f2;
+    background: radial-gradient(1200px 600px at 15% -10%, #4b3a8c 0%, transparent 60%), linear-gradient(160deg, #1d1b2b 0%, #251f3d 100%);
+    position: relative;
+  }
+  header { position: absolute; left: 64px; top: 44px; right: 64px; }
+  h1 { margin: 0; font-size: 38px; font-weight: 700; letter-spacing: -0.02em; }
+  p { margin: 8px 0 0; font-size: 19px; color: #c9c6e4; }
+  .app {
+    position: absolute; left: 64px; top: 170px; width: 1152px; height: 600px; border-radius: 14px; overflow: hidden;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .08); background: #21222c;
+  }
+  .app iframe, .app img { border: 0; display: block; width: 1440px; height: 750px; transform: scale(.8); transform-origin: 0 0; }
+  .app.dim::after { content: ""; position: absolute; inset: 0; background: rgba(15, 12, 30, .45); }
+  .float {
+    position: absolute; border-radius: 12px; overflow: hidden; background: #282a36;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 255, 255, .1);
+  }
+  .float iframe { border: 0; display: block; }
+  .bar { height: 30px; background: #1b1c25; display: flex; align-items: center; gap: 8px; padding: 0 12px; font-size: 12px; color: #a4a9cc; }
+  .bar img { width: 14px; height: 14px; }
+</style>
+</head>
+<body>
+<header><h1 id="t"></h1><p id="s"></p></header>
+<div class="app" id="app"><iframe id="main" title="Painel"></iframe></div>
+<script>
+  const q = new URLSearchParams(location.search);
+  document.getElementById("t").textContent = q.get("t") || "";
+  document.getElementById("s").textContent = q.get("s") || "";
+  if (q.get("img")) document.getElementById("main").outerHTML = `<img src="${q.get("img")}" alt="">`;
+  else document.getElementById("main").src = q.get("src");
+  if (q.get("dim")) document.getElementById("app").classList.add("dim");
+  const add = (html) => document.body.insertAdjacentHTML("beforeend", html);
+  if (q.get("widget")) {
+    add(`<div class="float" style="right:96px;top:150px;width:${300 * 1.25}px">
+      <div class="bar"><img src="${q.get("icon")}" alt="">tokenscope</div>
+      <iframe src="${q.get("widget")}" title="Widget" style="width:300px;height:${q.get("wh") || 290}px;transform:scale(1.25);transform-origin:0 0;margin-bottom:${(q.get("wh") || 290) * 0.25}px"></iframe></div>`);
+  }
+  if (q.get("popup")) {
+    add(`<div class="float" style="right:120px;top:140px;width:${360 * 1.2}px">
+      <iframe src="${q.get("popup")}" title="Extensão" style="width:360px;height:${q.get("ph") || 470}px;transform:scale(1.2);transform-origin:0 0;margin-bottom:${(q.get("ph") || 470) * 0.2}px"></iframe></div>`);
+  }
+  document.querySelectorAll("iframe").forEach((f) => f.addEventListener("load", () => {
+    try { f.contentDocument.head.insertAdjacentHTML("beforeend", "<style>*{transition:none!important}</style>"); } catch (e) {}
+  }));
+</script>
+</body>
+</html>
