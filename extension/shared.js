@@ -22,6 +22,11 @@ export function dayOffset(n) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+/** Opens the floating widget in a small window without browser controls. */
+export function openWidget(focused = true) {
+  return chrome.windows.create({ url: BASE + "/widget.html", type: "popup", width: 300, height: 190, focused });
+}
+
 /** Fetches a JSON endpoint of the local tokenscope service. */
 export async function api(path, opts) {
   const res = await fetch(BASE + path, { cache: "no-store", ...opts });

@@ -27,6 +27,7 @@ document.documentElement.dataset.theme = localStorage.getItem("tokenscope-theme"
   <div class="toolbar">
     <nav class="tabs" role="tablist" aria-label="Seções">
       <button role="tab" data-tab="overview">Visão geral</button>
+      <button role="tab" data-tab="limits">Limites</button>
       <button role="tab" data-tab="act">Onde agir</button>
       <button role="tab" data-tab="sessions">Projetos e sessões</button>
       <button role="tab" data-tab="tools">Ferramentas</button>
@@ -60,6 +61,30 @@ document.documentElement.dataset.theme = localStorage.getItem("tokenscope-theme"
         <div id="legend" class="legend"></div>
         <div id="daily" class="chart fill"></div>
         <div id="dailyTable" class="table-wrap fill" hidden></div>
+      </div>
+    </section>
+
+    <section class="panel" data-panel="limits" role="tabpanel" hidden>
+      <div class="gauges" id="gauges"><div class="empty">Carregando os limites...</div></div>
+      <div class="split">
+        <div class="card scroll">
+          <div class="card-head"><h2>Por que a janela de 5 horas está assim</h2><p class="muted">O que consumiu a janela atual, pelo custo equivalente de cada resposta</p></div>
+          <div id="limitTips"></div>
+          <div class="card-head sub"><h2>Sessões nesta janela</h2><p class="muted">Clique para ver onde a sessão gastou</p></div>
+          <div id="limSessions"></div>
+          <div class="cols-inner">
+            <div><div class="card-head sub"><h2>Modelos</h2></div><div id="limModels"></div></div>
+            <div><div class="card-head sub"><h2>Ferramentas</h2><p class="muted">Tokens devolvidos ao contexto</p></div><div id="limTools"></div></div>
+          </div>
+        </div>
+        <div class="card scroll">
+          <div class="card-head"><h2>Quanto duraram as janelas de 5 horas</h2><p class="muted">Últimos 14 dias. Janela que estourou mostra em quanto tempo chegou a 100%</p></div>
+          <div id="limitHistory" class="table-wrap"></div>
+          <div class="card-head sub"><h2>Limite semanal</h2><p class="muted">Percentual usado ao longo da semana</p></div>
+          <div id="limitWeek"></div>
+          <div class="card-head sub"><h2>Custo por semana</h2><p class="muted">Últimas 9 semanas, pelo preço de tabela da API</p></div>
+          <div id="limitWeeks"></div>
+        </div>
       </div>
     </section>
 

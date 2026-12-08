@@ -14,6 +14,10 @@ O painel cabe numa tela, separado em abas:
 
 - **Visão geral**: totais do período, mapa de calor de quando você mais gasta (dia da semana
   x hora) e o custo por dia, dividido entre leitura de cache, escrita de cache, entrada e saída;
+- **Limites**: uso da janela de 5 horas e do limite semanal do plano, a previsão de quando a
+  janela estoura no ritmo atual, o que consumiu a janela atual (sessões, modelos e ferramentas,
+  com o que fazer), quanto tempo cada janela levou para chegar a 100% e o custo do mês e por
+  semana;
 - **Onde agir**: os pontos que mais pesam no período, cada um com o valor e o que fazer, e o
   custo pelo tamanho do contexto enviado em cada resposta;
 - **Projetos e sessões**: custo por pasta (clique para filtrar) e as sessões mais caras; ao
@@ -27,6 +31,30 @@ Drácula e Light.
 
 O custo é calculado pelo preço de tabela da API. Em plano de assinatura ele mostra o
 equivalente, não o que é cobrado.
+
+## Limites de 5 horas e semanal
+
+O Claude Code entrega à barra de status o percentual usado da janela de 5 horas e do limite
+semanal do plano, com o horário em que cada um reinicia. O tokenscope guarda essas leituras e
+cruza com os logs para mostrar por que a janela está acabando. Para isso, ligue a barra do
+tokenscope uma vez com `/tokenscope:barra` (se você já tem uma barra própria, ela continua
+aparecendo, na linha de cima).
+
+Esses dados só existem para assinantes Pro, Max e Ultra e aparecem depois da primeira resposta
+de cada sessão. Não há limite mensal nem limite por modelo nesses dados; o painel mostra o
+custo do mês e por semana para comparar.
+
+## Widget flutuante
+
+Uma janela pequena com o limite de 5 horas, o semanal e o gasto de hoje, atualizada a cada
+30 segundos. A engrenagem escolhe o que aparece (também a sessão atual e o contexto), o
+alfinete deixa o widget por cima das outras janelas e um clique nos limites abre a análise no
+painel.
+
+Com o plugin, o widget abre sozinho ao iniciar o Claude Code e a cada mensagem, sempre que
+estiver fechado; com a extensão do Chrome, ao abrir o navegador. Para parar com isso,
+`/tokenscope:widget desligar` (e `/tokenscope:widget ligar` para voltar). O widget usa o
+Chrome ou o Edge instalado.
 
 ## Instalação
 
@@ -48,13 +76,14 @@ Em versões mais antigas do Claude Code, em dois passos:
 ```
 
 Na próxima sessão o plugin baixa o tokenscope da sua plataforma, inicia o serviço em segundo
-plano e registra o MCP sozinho. Ele traz três comandos:
+plano, abre o widget e registra o MCP sozinho. Ele traz quatro comandos:
 
 | Comando | O que faz |
 |---|---|
 | `/tokenscope:gasto [dias]` | o Claude resume o gasto e diz os três pontos que mais pesam |
 | `/tokenscope:painel` | abre o painel completo no navegador |
-| `/tokenscope:barra` | mostra na barra de status o gasto de hoje, o da sessão e o uso do contexto |
+| `/tokenscope:barra` | liga a barra de status: gasto de hoje e da sessão, contexto e limites de 5 horas e semanal |
+| `/tokenscope:widget [ligar \| desligar]` | abre o widget, ou liga e desliga a abertura automática |
 
 No Windows, o plugin usa o Git Bash que o Claude Code já usa. Para atualizar:
 `/plugin update tokenscope@tokenscope`.
@@ -62,7 +91,8 @@ No Windows, o plugin usa o Git Bash que o Claude Code já usa. Para atualizar:
 ### 2. Extensão do Chrome
 
 Um ícone na barra do navegador com o gasto de hoje e, ao clicar, os totais de hoje, 7 e 30 dias
-e os pontos que mais pesam, com um botão para o painel completo. Ela lê o serviço local, então
+e os pontos que mais pesam, com botões para o widget e o painel completo. Ao abrir o Chrome,
+ela abre o widget se ele estiver fechado. Ela lê o serviço local, então
 precisa do plugin (opção 1) ou do serviço instalado (opção 3).
 
 Enquanto ela não está na Chrome Web Store:
@@ -128,8 +158,9 @@ Ferramentas expostas:
 | `top_spenders` | ranking por projeto, sessão, modelo, ferramenta, servidor MCP, skill, dia, hora e outros |
 | `session_detail` | onde uma sessão gastou: respostas mais caras, ferramentas e crescimento do contexto |
 | `usage_summary` | totais e divisão do custo no período |
+| `limit_status` | limites de 5 horas e semanal, previsão de estouro, o que consumiu a janela e o histórico das janelas |
 
-Todas aceitam `days` (padrão 30; 0 para tudo), `project` e `source`. O servidor MCP lê o
+As quatro primeiras aceitam `days` (padrão 30; 0 para tudo), `project` e `source`. O servidor MCP lê o
 mesmo banco do painel e relê os logs antes de responder.
 
 ## Comandos
@@ -141,6 +172,8 @@ tokenscope roots      mostra as pastas encontradas
 tokenscope open       abre o painel no navegador (inicia o serviço se preciso)
 tokenscope start      inicia o serviço em segundo plano, se ainda não estiver rodando
 tokenscope statusline linha para a barra de status do Claude Code
+tokenscope chain      guarda a barra de status anterior para aparecer junto
+tokenscope widget     abre o widget; widget on|off liga e desliga a abertura automática
 tokenscope mcp        servidor MCP por stdio, para o Claude Code
 ```
 

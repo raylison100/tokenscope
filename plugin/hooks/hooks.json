@@ -12,6 +12,17 @@
           }
         ]
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_DATA}/tokenscope\" widget -if-closed >/dev/null 2>&1 || true",
+            "timeout": 15
+          }
+        ]
+      }
     ]
   }
 }

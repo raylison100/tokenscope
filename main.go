@@ -27,6 +27,7 @@ type config struct {
 	interval time.Duration
 	roots    multiFlag
 	open     bool
+	ifClosed bool
 }
 
 func main() {
@@ -42,6 +43,7 @@ func main() {
 	fset.DurationVar(&cfg.interval, "interval", time.Minute, "intervalo entre leituras dos logs")
 	fset.Var(&cfg.roots, "root", "pasta de projetos extra (rotulo=caminho), pode repetir")
 	fset.BoolVar(&cfg.open, "open", false, "abrir o painel no navegador ao iniciar")
+	fset.BoolVar(&cfg.ifClosed, "if-closed", false, "widget: abrir só se a abertura automática estiver ligada e nenhum widget estiver aberto")
 	fset.Usage = usage(fset)
 	_ = fset.Parse(args)
 
@@ -67,6 +69,10 @@ func main() {
 		}
 	case "start":
 		err = runStart(cfg)
+	case "chain":
+		err = runChain(cfg, strings.Join(fset.Args(), " "))
+	case "widget":
+		err = runWidget(cfg, fset.Arg(0))
 	case "statusline":
 		err = runStatusline(cfg, os.Stdin, os.Stdout)
 	case "version":
@@ -95,7 +101,9 @@ Comandos:
   uninstall  remove a inicialização automática
   open       abre o painel no navegador (inicia o serviço se preciso)
   start      inicia o serviço em segundo plano, se ainda não estiver rodando
+  widget     abre o widget flutuante numa janela pequena; "widget off" desliga a abertura automática e "widget on" religa
   statusline linha para a barra de status do Claude Code (lê o JSON da entrada)
+  chain      guarda a barra de status anterior para aparecer junto com a do tokenscope
   version    mostra a versão
 
 Opções:
@@ -163,7 +171,7 @@ func runServe(cfg config) error {
 	if cfg.open {
 		_ = openBrowser(url)
 	}
-	srv := &Server{db: sc.db, scanner: sc, roots: roots}
+	srv := &Server{dataDir: cfg.dataDir, db: sc.db, scanner: sc, roots: roots}
 	return http.Serve(ln, srv.Handler())
 }
 

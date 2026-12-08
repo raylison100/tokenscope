@@ -368,9 +368,97 @@ async function load() {
   renderHeatmap(o.heatmap);
 }
 
+const hm = (s) => new Date(s * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+
+/** Describes a reset moment: the hour today, or the weekday and hour. */
+function resetLabel(ts) {
+  const d = new Date(ts * 1000);
+  if (d.toDateString() === new Date().toDateString()) return "hoje às " + hm(ts);
+  return d.toLocaleDateString("pt-BR", { weekday: "long" }) + " às " + hm(ts);
+}
+
+function level(p) { return p >= 90 ? "crit" : p >= 70 ? "warn" : ""; }
+
+/** Renders the two plan windows and the month comparison at the top of the Limits tab. */
+function renderGauges(r) {
+  const live = r.live || {}, five = live.five_hour, week = live.seven_day, m = r.month || {};
+  const gauge = (label, w, hint, alert) => w
+    ? `<div class="gauge"><div class="label">${label}</div><div class="value">${Math.round(w.pct)}%</div>
+        <div class="track ${level(w.pct)}"><span style="width:${Math.min(100, w.pct)}%"></span></div>
+        <div class="hint ${alert ? "alert" : ""}">${hint}</div></div>`
+    : `<div class="gauge off"><div class="label">${label}</div><div class="value">--</div>
+        <div class="hint">Sem leitura recente. Ligue a barra do tokenscope no Claude Code:</div><pre class="code">/tokenscope:barra</pre></div>`;
+  const diff = m.previous_same_point ? (m.cost / m.previous_same_point - 1) : 0;
+  $("gauges").innerHTML =
+    gauge("Limite de 5 horas", five, five ? (five.eta ? `Nesse ritmo estoura às ${hm(five.eta)}; reinicia às ${hm(five.resets_at)}` : `Reinicia às ${hm(five.resets_at)}`) : "", five && five.eta) +
+    gauge("Limite semanal", week, week ? `Reinicia ${resetLabel(week.resets_at)}` : "", false) +
+    `<div class="gauge"><div class="label">Custo do mês</div><div class="value">${usd(m.cost)}</div>
+      <div class="hint">${m.previous_same_point ? `${diff >= 0 ? "+" : ""}${pct(diff)} contra o mesmo ponto do mês passado (${usd(m.previous_same_point)})` : "Sem dados do mês passado para comparar"}</div></div>`;
+}
+
+/** Renders a line of the weekly percentage over time. */
+function weekLine(points) {
+  const el = $("limitWeek");
+  if (!points || points.length < 2) { el.innerHTML = `<div class="empty">Ainda sem leituras suficientes do limite semanal.</div>`; return; }
+  const W = Math.max(el.clientWidth, 300), H = 120, t0 = points[0].ts, t1 = points[points.length - 1].ts || t0 + 1;
+  const xy = points.map((p) => [8 + ((p.ts - t0) / Math.max(1, t1 - t0)) * (W - 16), 8 + (1 - Math.min(100, p.pct) / 100) * (H - 28)]);
+  const line = xy.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ");
+  const y = (v) => 8 + (1 - v / 100) * (H - 28);
+  const day = (ts) => new Date(ts * 1000).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+  el.innerHTML = `<svg class="wline" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Limite semanal ao longo do tempo">
+    ${[0, 50, 100].map((v) => `<line class="grid" x1="8" x2="${W - 8}" y1="${y(v)}" y2="${y(v)}"/><text x="${W - 8}" y="${y(v) - 3}" text-anchor="end">${v}%</text>`).join("")}
+    <path class="line" d="${line}"/><text x="8" y="${H - 4}">${day(t0)}</text><text x="${W / 2}" y="${H - 4}" text-anchor="middle">agora ${Math.round(points[points.length - 1].pct)}%</text></svg>`;
+}
+
+/** Loads the plan limits analysis and fills the Limits tab. */
+async function loadLimits() {
+  const r = await getJSON("/api/limits");
+  renderGauges(r);
+  const tipsEl = $("limitTips"), w = r.five_hour_window;
+  if (!w) {
+    tipsEl.innerHTML = `<div class="empty">Sem janela de 5 horas ativa agora. A análise aparece quando a barra do tokenscope recebe a primeira leitura do limite.</div>`;
+    ["limSessions", "limModels", "limTools"].forEach((id) => { $(id).innerHTML = ""; });
+  } else {
+    const tips = r.tips || [];
+    const t = (w.totals || [])[0] || {};
+    tipsEl.innerHTML = `<p class="muted">Desde ${hm(w.from)}: ${usd(t.cost)} em ${nf.format(t.responses || 0)} respostas de ${nf.format(t.sessions || 0)} sessões.</p>` +
+      (tips.length ? tips.map((i) => `<article class="insight"><div class="ihead"><h3>${esc(i.title)}</h3>${i.share ? `<span class="amount">${pct(i.share)}</span>` : ""}</div>
+        ${i.share ? `<div class="meter"><span style="width:${Math.min(100, i.share * 100)}%"></span></div>` : ""}
+        <p class="why">${esc(i.detail)}</p><p class="do"><b>O que fazer:</b> ${esc(i.action)}</p></article>`).join("")
+        : `<div class="empty">Nenhum padrão chama atenção nesta janela.</div>`);
+    renderBars("limSessions", w.sessions, {
+      label: (s) => s.first_prompt || shortPath(s.project), title: (s) => s.first_prompt || s.project, value: (s) => s.cost, fmt: (s) => usd(s.cost),
+      sub: (s) => `${nf.format(s.responses)} respostas · ${tokens(s.peak_context)}`,
+      tip: (s) => `<b>${esc(shortPath(s.project))}</b>` + tipRows([["Custo na janela", usd(s.cost)], ["Respostas", nf.format(s.responses)], ["Pico de contexto", tokens(s.peak_context)]]) + `<div class="row"><span>Clique para abrir a sessão</span></div>`,
+      click: (s) => { location.hash = "sessions"; openSession(s.id); },
+    });
+    renderBars("limModels", w.models, { label: (m) => m.model, value: (m) => m.cost, fmt: (m) => usd(m.cost), sub: (m) => `${nf.format(m.responses)} respostas` });
+    renderBars("limTools", w.tools, { label: (x) => toolName(x.tool), title: (x) => x.tool, value: (x) => x.result_chars, fmt: (x) => tokens(x.result_chars / 4), sub: (x) => `${nf.format(x.calls)} chamadas` });
+  }
+  const hist = r.five_hour_history || [];
+  $("limitHistory").innerHTML = hist.length
+    ? `<table><thead><tr><th>Janela</th><th class="r">Máximo</th><th class="r">Chegou a 100% em</th><th class="r">Custo</th></tr></thead><tbody>` +
+      hist.map((h) => {
+        const start = h.reset - 5 * 3600, d = new Date(start * 1000).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+        const took = h.hit_ts ? Math.max(0, Math.round((h.hit_ts - start) / 60)) : null;
+        return `<tr><td>${d} ${hm(start)} às ${hm(h.reset)}</td><td class="r">${Math.round(h.max_pct)}%</td>` +
+          `<td class="r ${took !== null ? "hit" : ""}">${took !== null ? `${Math.floor(took / 60)} h ${String(took % 60).padStart(2, "0")} min` : "não estourou"}</td><td class="r">${usd(h.cost)}</td></tr>`;
+      }).join("") + `</tbody></table>`
+    : `<div class="empty">O histórico começa a ser montado quando a barra do tokenscope estiver ligada.</div>`;
+  weekLine(r.seven_day_series || []);
+  renderBars("limitWeeks", r.weeks, {
+    label: (x) => "Semana de " + x.week.slice(8, 10) + "/" + x.week.slice(5, 7), value: (x) => x.cost, fmt: (x) => usd(x.cost),
+  });
+}
+
 async function refresh() {
-  try { await loadFilters(); await load(); }
-  catch (e) { $("kpis").innerHTML = `<div class="empty">Não consegui carregar os dados: ${esc(e.message)}</div>`; }
+  await Promise.all([
+    (async () => {
+      try { await loadFilters(); await load(); }
+      catch (e) { $("kpis").innerHTML = `<div class="empty">Não consegui carregar os dados: ${esc(e.message)}</div>`; }
+    })(),
+    loadLimits().catch((e) => { $("gauges").innerHTML = `<div class="empty">Não consegui carregar os limites: ${esc(e.message)}</div>`; }),
+  ]);
 }
 
 function selectTab(name) {
@@ -378,6 +466,7 @@ function selectTab(name) {
   state.tab = name;
   document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
   document.querySelectorAll(".panel").forEach((p) => { p.hidden = p.dataset.panel !== name; });
+  document.querySelector("nav.filters").style.visibility = name === "limits" ? "hidden" : "";
   if (name === "overview" && last) requestAnimationFrame(() => renderDaily(last.daily));
 }
 

@@ -58,3 +58,6 @@ main { padding: 12px 14px 4px; }
 .off .muted { color: var(--muted); font-size: 12px; }
 footer { padding: 6px 14px 12px; color: var(--muted); font-size: 11px; }
 [hidden] { display: none !important; }
+
+.actions { display: flex; gap: 6px; }
+button.ghost { background: transparent; color: inherit; border: 1px solid var(--border); }

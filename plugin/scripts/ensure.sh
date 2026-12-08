@@ -41,6 +41,7 @@ if [ ! -f "$bin" ] || [ "$(cat "$data/version" 2>/dev/null)" != "$ver" ]; then
 fi
 
 "$bin" start >/dev/null 2>&1 || echo "tokenscope: o serviço não iniciou; rode \"$bin\" serve para ver o erro" >&2
+"$bin" widget -if-closed >/dev/null 2>&1
 if [ "${fresh:-0}" = 1 ]; then
   echo "O plugin tokenscope acabou de baixar a versão $ver. Se as ferramentas do MCP tokenscope não estiverem disponíveis nesta sessão, diga ao usuário que elas aparecem ao reconectar o servidor em /mcp ou na próxima sessão."
 fi

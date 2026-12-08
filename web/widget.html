@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tokenscope</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="widget.css">
+</head>
+<body>
+<div id="card" class="w">
+  <div class="w-top">
+    <div class="w-brand"><img src="icon.svg" alt="" width="16" height="16"><span>tokenscope</span></div>
+    <div class="w-tools">
+      <button id="gear" class="w-icon" type="button" title="Escolher o que aparece" aria-label="Escolher o que aparece">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </button>
+      <button id="pin" class="w-icon" type="button" title="Fixar por cima das outras janelas" aria-label="Fixar por cima das outras janelas" hidden>
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76V4h6v6.76l3 3.24v2H6v-2z"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <div id="view" class="w-view">
+    <button id="limitsBox" class="w-limits" type="button" title="Abrir a análise dos limites no painel">
+      <div id="five" class="w-item" data-item="five">
+        <div class="w-row"><span class="w-label">Limite de 5 horas</span><span id="fivePct" class="w-value">--</span></div>
+        <div class="w-meter" aria-hidden="true"><span id="fiveBar"></span></div>
+        <div id="fiveSub" class="w-small"></div>
+      </div>
+      <div id="week" class="w-item" data-item="week">
+        <div class="w-row"><span class="w-label">Limite semanal</span><span id="weekPct" class="w-value">--</span></div>
+        <div class="w-meter" aria-hidden="true"><span id="weekBar"></span></div>
+        <div id="weekSub" class="w-small"></div>
+      </div>
+      <div id="noLimits" class="w-small w-hint" hidden>Os limites aparecem depois de ligar a barra do tokenscope no Claude Code: /tokenscope:barra</div>
+    </button>
+    <div id="today" class="w-item w-row" data-item="today"><span class="w-label">Gasto hoje</span><span id="todayVal" class="w-value">--</span></div>
+    <div id="session" class="w-item w-row" data-item="session"><span id="project" class="w-label w-ellipsis">Sessão atual</span><span id="scost" class="w-value">--</span></div>
+    <div id="context" class="w-item" data-item="context">
+      <div class="w-row"><span class="w-label">Contexto da sessão</span><span id="ctx" class="w-value">--</span></div>
+      <div class="w-meter" aria-hidden="true"><span id="ctxBar"></span></div>
+    </div>
+    <div id="status" class="w-small w-status"></div>
+  </div>
+
+  <form id="settings" class="w-settings" hidden>
+    <p class="w-label">O que aparece no widget</p>
+    <label><input type="checkbox" name="five"> Limite de 5 horas</label>
+    <label><input type="checkbox" name="week"> Limite semanal</label>
+    <label><input type="checkbox" name="today"> Gasto de hoje</label>
+    <label><input type="checkbox" name="session"> Sessão atual</label>
+    <label><input type="checkbox" name="context"> Contexto da sessão</label>
+    <button type="submit" class="w-done">Pronto</button>
+  </form>
+</div>
+<p id="note" class="w-note" hidden>O widget está fixado por cima das outras janelas. Pode minimizar esta janela, mas não feche: fechar tira o widget da tela.</p>
+<script src="widget.js"></script>
+</body>
+</html>

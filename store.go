@@ -72,6 +72,14 @@ CREATE TABLE IF NOT EXISTS files (
 	size INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS limits (
+	ts INTEGER PRIMARY KEY,
+	five_pct REAL,
+	five_reset INTEGER,
+	week_pct REAL,
+	week_reset INTEGER
+);
+
 CREATE TABLE IF NOT EXISTS meta (
 	k TEXT PRIMARY KEY,
 	v TEXT NOT NULL

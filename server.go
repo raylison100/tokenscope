@@ -8,15 +8,19 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"sync/atomic"
+	"time"
 )
 
 //go:embed web
 var webFS embed.FS
 
 type Server struct {
+	dataDir string
 	db      *sql.DB
 	scanner *Scanner
 	roots   []Root
+	widget  atomic.Int64
 }
 
 // Handler returns the HTTP routes of the dashboard and its JSON API.
@@ -28,6 +32,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/overview", s.handleOverview)
 	mux.HandleFunc("/api/session", s.handleSession)
 	mux.HandleFunc("/api/today", s.handleToday)
+	mux.HandleFunc("/api/live", s.handleLive)
+	mux.HandleFunc("/api/widget", s.handleWidget)
+	mux.HandleFunc("/api/limits", s.handleLimits)
 	mux.HandleFunc("/api/scan", s.handleScan)
 	return localOnly(mux)
 }
@@ -112,4 +119,64 @@ func (s *Server) handleScan(w http.ResponseWriter, r *http.Request) {
 	st, err := s.scanner.ScanAll()
 	writeJSON(w, map[string]any{"files": st.Files, "changed": st.Changed, "bytes": st.Bytes, "messages": st.Messages,
 		"seconds": st.Duration.Seconds()}, err)
+}
+
+// handleLive returns what the floating widget shows: today's cost and the most recently active session.
+func (s *Server) handleLive(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("w") == "1" {
+		s.widget.Store(time.Now().Unix())
+	}
+	res := map[string]any{"today": 0.0, "session": nil}
+	var today sql.NullFloat64
+	if err := s.db.QueryRow(`SELECT SUM(cost) FROM messages WHERE day = strftime('%Y-%m-%d', 'now', 'localtime')`).Scan(&today); err != nil {
+		writeJSON(w, nil, err)
+		return
+	}
+	res["today"] = today.Float64
+	res["limits"] = LiveLimits(s.db, time.Now().Unix())
+	rows, err := Rows(s.db, `WITH last AS (SELECT session_id FROM messages WHERE sidechain = 0 ORDER BY ts DESC LIMIT 1)
+		SELECT m.session_id AS id, m.project, SUM(m.cost) AS cost, MAX(m.ts) AS last_ts,
+			(SELECT input + cw5 + cw1h + cread FROM messages WHERE session_id = m.session_id AND sidechain = 0 ORDER BY ts DESC LIMIT 1) AS context,
+			(SELECT model FROM messages WHERE session_id = m.session_id AND sidechain = 0 ORDER BY ts DESC LIMIT 1) AS model
+		FROM messages m WHERE m.session_id = (SELECT session_id FROM last) GROUP BY m.session_id, m.project`)
+	if err != nil {
+		writeJSON(w, nil, err)
+		return
+	}
+	if len(rows) > 0 {
+		res["session"] = rows[0]
+	}
+	writeJSON(w, res, nil)
+}
+
+// handleWidget reports whether a widget is open and whether it opens automatically.
+// POST ?claim=1 reserves the next opening for the caller, answering open=false only to the one that should open it; a plain POST marks the widget closed.
+func (s *Server) handleWidget(w http.ResponseWriter, r *http.Request) {
+	auto := !widgetAutoOff(s.dataDir)
+	if r.Method == http.MethodPost && r.URL.Query().Get("claim") != "1" {
+		s.widget.Store(0)
+	}
+	now := time.Now().Unix()
+	last := s.widget.Load()
+	open := now-last < widgetTimeout
+	if r.Method == http.MethodPost && r.URL.Query().Get("claim") == "1" && auto && !open && !s.widget.CompareAndSwap(last, now) {
+		open = true
+	}
+	writeJSON(w, map[string]any{"open": open, "auto": auto}, nil)
+}
+
+// handleLimits stores a plan limits reading sent by the status line (POST) or returns the limits analysis (GET).
+func (s *Server) handleLimits(w http.ResponseWriter, r *http.Request) {
+	now := time.Now().Unix()
+	if r.Method == http.MethodPost {
+		var snap LimitSnapshot
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&snap); err != nil {
+			http.Error(w, "JSON inválido", http.StatusBadRequest)
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true}, RecordLimits(s.db, snap, now))
+		return
+	}
+	v, err := LimitReport(s.db, now)
+	writeJSON(w, v, err)
 }

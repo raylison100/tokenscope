@@ -1,0 +1,15 @@
+---
+description: Abre o widget flutuante do tokenscope, ou liga e desliga a abertura automática
+argument-hint: "[ligar | desligar]"
+allowed-tools: Bash
+---
+
+!`"${CLAUDE_PLUGIN_DATA}/tokenscope" widget $ARGUMENTS && echo "WIDGET_OK"`
+
+Se a linha acima mostra WIDGET_OK, responda ao usuário numa frase só, conforme o que foi pedido em "$ARGUMENTS":
+
+- vazio: o widget abriu numa janela pequena; para deixá-lo por cima das outras janelas, clique no alfinete no canto do widget.
+- desligar: o widget não abre mais sozinho; ele ainda abre com /tokenscope:widget.
+- ligar: o widget volta a abrir sozinho ao iniciar o Claude Code e ao abrir o Chrome, sempre que estiver fechado.
+
+Se mostra erro, explique o erro em português e sugira fechar e abrir o Claude Code para o plugin baixar o tokenscope de novo.

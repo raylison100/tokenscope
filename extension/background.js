@@ -1,4 +1,4 @@
-import { api, badge, usd } from "./shared.js";
+import { api, badge, openWidget, usd } from "./shared.js";
 
 /** Shows today's cost on the toolbar icon, or clears it when the service is not running. */
 async function updateBadge() {
@@ -19,6 +19,14 @@ chrome.runtime.onInstalled.addListener(() => {
   chrome.alarms.create("badge", { periodInMinutes: 2 });
   updateBadge();
 });
-chrome.runtime.onStartup.addListener(updateBadge);
+/** Opens the widget when Chrome starts, unless it is already open or the user turned automatic opening off. */
+async function widgetOnStartup() {
+  try {
+    const w = await api("/api/widget?claim=1", { method: "POST" });
+    if (w.auto && !w.open) await openWidget(false);
+  } catch {}
+}
+
+chrome.runtime.onStartup.addListener(() => { updateBadge(); widgetOnStartup(); });
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === "badge") updateBadge(); });
 chrome.runtime.onMessage.addListener((msg) => { if (msg === "refresh-badge") updateBadge(); });

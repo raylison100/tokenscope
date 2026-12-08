@@ -1,4 +1,4 @@
-import { BASE, api, dayOffset, usd } from "./shared.js";
+import { BASE, api, dayOffset, openWidget, usd } from "./shared.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -31,6 +31,7 @@ function renderOffline() {
     ? "irm https://github.com/raylison100/tokenscope/releases/latest/download/install.ps1 | iex"
     : "curl -fsSL https://github.com/raylison100/tokenscope/releases/latest/download/install.sh | sh";
   $("open").hidden = true;
+  $("widget").hidden = true;
   $("content").innerHTML = `<div class="off">
     <p><b>O tokenscope não está rodando nesta máquina.</b></p>
     <p class="muted">A extensão mostra os dados que o tokenscope lê dos logs do Claude Code. Instale uma vez, de um destes jeitos.</p>
@@ -45,6 +46,7 @@ function renderOffline() {
 }
 
 $("open").addEventListener("click", () => { chrome.tabs.create({ url: BASE + "/" }); window.close(); });
+$("widget").addEventListener("click", async () => { await openWidget(); window.close(); });
 
 (async () => {
   let overview;

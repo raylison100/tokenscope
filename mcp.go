@@ -92,6 +92,11 @@ var mcpTools = []mcpTool{
 		},
 	},
 	{
+		Name:        "limit_status",
+		Description: "Uso dos limites do plano (janela de 5 horas e semanal): percentual, quando reinicia, previsão de estouro, o que consumiu a janela atual (sessões, modelos, projetos, ferramentas), recomendações e o histórico de quanto cada janela durou. Use quando o usuário falar de limite estourando ou acabando rápido. Depende da barra de status do tokenscope estar ligada.",
+		InputSchema: withProps(nil),
+	},
+	{
 		Name:        "usage_summary",
 		Description: "Totais do período: custo, tokens por tipo (entrada, saída, escrita e leitura de cache) e custo de cada tipo, respostas, sessões, contexto médio e o custo por dia.",
 		InputSchema: withProps(nil),
@@ -209,6 +214,8 @@ func (s *mcpServer) call(raw json.RawMessage) map[string]any {
 		result, err = Ranking(db, q, a.Dimension, a.Limit)
 	case "session_detail":
 		result, err = SessionDetail(db, a.SessionID)
+	case "limit_status":
+		result, err = LimitReport(db, time.Now().Unix())
 	case "usage_summary":
 		var o map[string]any
 		o, err = Overview(db, q)
