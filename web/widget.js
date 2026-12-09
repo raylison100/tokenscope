@@ -11,7 +11,7 @@ const thousands = (n) => n >= 1e6 ? (n / 1e6).toLocaleString("pt-BR", { maximumF
 const hhmm = (ts) => new Date(ts * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 const ITEMS_KEY = "tokenscope-widget-items";
 const DEFAULT_ITEMS = ["five", "week", "today"];
-const popup = !window.menubar.visible;
+const popup = !window.menubar.visible || new URLSearchParams(location.search).has("app");
 const PIN_KEY = "tokenscope-widget-pin";
 let pipWindow = null;
 let native = false;

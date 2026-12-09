@@ -69,8 +69,9 @@ func runWidget(cfg config, action string) error {
 		return nil
 	}
 	url := "http://" + cfg.addr + "/widget.html"
+	appURL := url + "?app=1"
 	if b := findBrowser(); b != "" {
-		if err := startDetached(exec.Command(b, widgetArgs(cfg.dataDir, url)...)); err == nil {
+		if err := startDetached(exec.Command(b, widgetArgs(cfg.dataDir, appURL)...)); err == nil {
 			return nil
 		}
 	}
