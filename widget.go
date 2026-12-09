@@ -62,7 +62,10 @@ func runWidget(cfg config, action string) error {
 	if err := runStart(cfg); err != nil {
 		return err
 	}
-	if cfg.ifClosed && widgetOpen(cfg.addr) {
+	if widgetOpen(cfg.addr) {
+		if !cfg.ifClosed {
+			fmt.Println("O widget já está aberto.")
+		}
 		return nil
 	}
 	url := "http://" + cfg.addr + "/widget.html"
@@ -78,7 +81,7 @@ func runWidget(cfg config, action string) error {
 func widgetArgs(dataDir, url string) []string {
 	args := []string{"--app=" + url, "--window-size=300,190"}
 	if runtime.GOOS == "linux" && !isWSL() {
-		args = append(args, "--user-data-dir="+filepath.Join(dataDir, "widget-browser"), "--no-first-run", "--no-default-browser-check", "--class=tokenscope")
+		args = append(args[:1], "--window-size=320,430", "--user-data-dir="+filepath.Join(dataDir, "widget-browser"), "--no-first-run", "--no-default-browser-check", "--class=tokenscope")
 	}
 	return args
 }
