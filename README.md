@@ -23,7 +23,8 @@ O painel cabe numa tela, separado em abas:
 - **Projetos e sessões**: custo por pasta (clique para filtrar) e as sessões mais caras; ao
   abrir uma sessão, as respostas mais caras, as ferramentas que mais encheram o contexto e o
   crescimento do contexto;
-- **Ferramentas**: ferramentas, servidores MCP e skills pelo volume que devolveram ao contexto;
+- **Ferramentas**: ferramentas, servidores MCP e skills pelo volume que devolveram ao contexto, e os
+  comandos que o Bash e o PowerShell rodaram (git log, grep, docker compose...) pelo mesmo critério;
 - **Modelos e agentes**: modelo, conversa principal x subagentes, esforço e onde o Claude rodou.
 
 O painel se atualiza sozinho a cada 30 segundos. O ícone de sol e lua troca entre os temas

@@ -103,6 +103,10 @@ var (
 
 const backfillKey = "backfill_v2"
 
+const commandsKey = "backfill_commands_v1"
+
+var markShell = [][]byte{[]byte(`"name":"Bash"`), []byte(`"name":"PowerShell"`)}
+
 const upsertTitle = `INSERT INTO titles(session_id, title) VALUES(?, ?) ON CONFLICT(session_id) DO UPDATE SET title = excluded.title`
 
 // ScanAll reads every new line of every session file under the configured roots.
@@ -116,6 +120,7 @@ func (s *Scanner) ScanAll() (ScanStats, error) {
 		return st, err
 	}
 	backfill := !s.backfilled()
+	commands := !s.metaSet(commandsKey)
 	for _, r := range s.roots {
 		_ = filepath.WalkDir(r.Path, func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".jsonl") {
@@ -130,6 +135,11 @@ func (s *Scanner) ScanAll() (ScanStats, error) {
 			if backfill && off > 0 {
 				if err := s.backfill(r.Label, path, off); err != nil {
 					log.Printf("erro relendo títulos e compactações de %s: %v", path, err)
+				}
+			}
+			if commands && off > 0 {
+				if err := s.backfillCommands(path, off); err != nil {
+					log.Printf("erro relendo comandos de %s: %v", path, err)
 				}
 			}
 			if info.Size() == off {
@@ -152,14 +162,61 @@ func (s *Scanner) ScanAll() (ScanStats, error) {
 	if backfill {
 		_, _ = s.db.Exec(`INSERT INTO meta(k, v) VALUES(?, '1') ON CONFLICT(k) DO NOTHING`, backfillKey)
 	}
+	if commands {
+		_, _ = s.db.Exec(`INSERT INTO meta(k, v) VALUES(?, '1') ON CONFLICT(k) DO NOTHING`, commandsKey)
+	}
 	st.Duration = time.Since(start)
 	_, _ = s.db.Exec(`INSERT INTO meta(k, v) VALUES('last_scan', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v`, time.Now().Format(time.RFC3339))
 	return st, nil
 }
 
 func (s *Scanner) backfilled() bool {
+	return s.metaSet(backfillKey)
+}
+
+// metaSet reports whether a one-time step recorded in meta already ran.
+func (s *Scanner) metaSet(key string) bool {
 	var v string
-	return s.db.QueryRow(`SELECT v FROM meta WHERE k = ?`, backfillKey).Scan(&v) == nil
+	return s.db.QueryRow(`SELECT v FROM meta WHERE k = ?`, key).Scan(&v) == nil
+}
+
+// backfillCommands records the shell command of the Bash and PowerShell calls read before commands were kept.
+func (s *Scanner) backfillCommands(path string, limit int64) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	upd, err := tx.Prepare(`UPDATE tool_calls SET command = ? WHERE id = ? AND command = ''`)
+	if err != nil {
+		return err
+	}
+	defer upd.Close()
+	br := bufio.NewReaderSize(io.LimitReader(f, limit), 1<<20)
+	for {
+		line, err := br.ReadBytes('\n')
+		if bytes.Contains(line, markShell[0]) || bytes.Contains(line, markShell[1]) {
+			var rl rawLine
+			var blocks []rawBlock
+			if json.Unmarshal(line, &rl) == nil && rl.Type == "assistant" && json.Unmarshal(rl.Message.Content, &blocks) == nil {
+				for _, b := range blocks {
+					if c := toolCommand(b.Name, b.Input); b.Type == "tool_use" && b.ID != "" && c != "" {
+						if _, uerr := upd.Exec(c, b.ID); uerr != nil {
+							return uerr
+						}
+					}
+				}
+			}
+		}
+		if err != nil {
+			return tx.Commit()
+		}
+	}
 }
 
 // backfill stores the session titles and compactions in the part of a file read before they were kept.
@@ -290,8 +347,8 @@ func newWriter(tx *sql.Tx, p *Pricing, source string) (*writer, error) {
 			cost_cw = max(cost_cw, excluded.cost_cw), cost_cr = max(cost_cr, excluded.cost_cr), cost = max(cost, excluded.cost)`); err != nil {
 		return nil, err
 	}
-	if w.tool, err = tx.Prepare(`INSERT OR IGNORE INTO tool_calls(id, msg_key, source, session_id, project, day, tool, server, skill, sidechain, input_chars)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?)`); err != nil {
+	if w.tool, err = tx.Prepare(`INSERT OR IGNORE INTO tool_calls(id, msg_key, source, session_id, project, day, tool, server, skill, sidechain, input_chars, command)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`); err != nil {
 		return nil, err
 	}
 	if w.result, err = tx.Prepare(`UPDATE tool_calls SET result_chars = ?, is_error = ? WHERE id = ?`); err != nil {
@@ -404,7 +461,7 @@ func (w *writer) handleAssistant(rl *rawLine, project string) (bool, error) {
 				continue
 			}
 			server, skill := toolDetail(b.Name, b.Input)
-			if _, err := w.tool.Exec(b.ID, key, w.source, rl.SessionID, project, day, b.Name, server, skill, side, len(b.Input)); err != nil {
+			if _, err := w.tool.Exec(b.ID, key, w.source, rl.SessionID, project, day, b.Name, server, skill, side, len(b.Input), toolCommand(b.Name, b.Input)); err != nil {
 				return false, err
 			}
 		}

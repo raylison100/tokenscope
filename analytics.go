@@ -121,6 +121,8 @@ func Overview(db *sql.DB, q Query) (map[string]any, error) {
 		{"mcp", `SELECT server, COUNT(*) AS calls, SUM(result_chars) AS result_chars, SUM(is_error) AS errors
 			FROM tool_calls WHERE server <> '' AND ` + w + ` GROUP BY server ORDER BY result_chars DESC LIMIT 12`},
 		{"skills", `SELECT skill, COUNT(*) AS calls FROM tool_calls WHERE skill <> '' AND ` + w + ` GROUP BY skill ORDER BY calls DESC LIMIT 12`},
+		{"commands", `SELECT command, COUNT(*) AS calls, SUM(result_chars) AS result_chars, SUM(is_error) AS errors,
+			SUM(tool = 'PowerShell') AS powershell FROM tool_calls WHERE command <> '' AND ` + w + ` GROUP BY command ORDER BY result_chars DESC LIMIT 20`},
 	}
 	res := map[string]any{}
 	for _, qq := range queries {
@@ -347,8 +349,8 @@ func Ranking(db *sql.DB, q Query, dim string, limit int) ([]map[string]any, erro
 			(SELECT COUNT(*) FROM compactions c WHERE c.session_id = m.session_id) AS compactions
 			FROM (SELECT * FROM messages WHERE `+w+`) m LEFT JOIN sessions s ON s.id = m.session_id
 			GROUP BY m.session_id ORDER BY `+o+` DESC LIMIT ?`, args...)
-	case "tool", "mcp_server", "skill":
-		col := map[string]string{"tool": "tool", "mcp_server": "server", "skill": "skill"}[dim]
+	case "tool", "mcp_server", "skill", "command":
+		col := map[string]string{"tool": "tool", "mcp_server": "server", "skill": "skill", "command": "command"}[dim]
 		return Rows(db, `SELECT `+col+` AS name, COUNT(*) AS calls, SUM(result_chars) / 4 AS result_tokens_est,
 			SUM(result_chars) / 4 / COUNT(*) AS avg_result_tokens_est, SUM(is_error) AS errors
 			FROM tool_calls WHERE `+col+` <> '' AND `+w+` GROUP BY 1 ORDER BY result_tokens_est DESC, calls DESC LIMIT ?`, args...)

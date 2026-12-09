@@ -404,13 +404,22 @@ async function load() {
     label: (t) => toolName(t.tool), title: (t) => t.tool, value: (t) => t.result_chars, fmt: (t) => tokens(t.result_chars / 4),
     sub: (t) => `${nf.format(t.calls)} chamadas`,
     tip: (t) => `<b>${esc(t.tool)}</b>` + tipRows([["Chamadas", nf.format(t.calls)], ["Tokens devolvidos (estim.)", tokens(t.result_chars / 4)],
-      ["Média por chamada", tokens(t.result_chars / 4 / t.calls)], ["Erros", nf.format(t.errors)]]),
+      ["Média por chamada", tokens(t.result_chars / 4 / t.calls)], ["Erros", nf.format(t.errors)]]) +
+      (t.tool === "Bash" || t.tool === "PowerShell" ? `<div class="row"><span>Clique para ver por comando</span></div>` : ""),
+    click: (t) => { if (t.tool === "Bash" || t.tool === "PowerShell") $("commandsCard").scrollIntoView({ behavior: "smooth", block: "start" }); },
   });
   renderBars("mcp", o.mcp, {
     label: (m) => m.server.replace(/^plugin_[^_]+_/, ""), title: (m) => m.server, value: (m) => m.result_chars,
     fmt: (m) => tokens(m.result_chars / 4), sub: (m) => `${nf.format(m.calls)} chamadas`,
   });
   renderBars("skills", o.skills, { label: (s) => s.skill, value: (s) => s.calls, fmt: (s) => nf.format(s.calls) + " vezes" });
+  renderBars("commands", o.commands, {
+    label: (c) => c.command, value: (c) => c.result_chars, fmt: (c) => tokens(c.result_chars / 4),
+    sub: (c) => `${nf.format(c.calls)} chamadas`,
+    tip: (c) => `<b>${esc(c.command)}</b>` + tipRows([["Chamadas", nf.format(c.calls)], ["Tokens devolvidos (estim.)", tokens(c.result_chars / 4)],
+      ["Média por chamada", tokens(c.result_chars / 4 / c.calls)], ["Erros", nf.format(c.errors)],
+      ["Pelo", c.powershell >= c.calls ? "PowerShell" : c.powershell > 0 ? "Bash e PowerShell" : "Bash"]]),
+  });
   renderBars("models", o.models, {
     label: (m) => m.model, value: mv, fmt: (m) => mf(mv(m)), sub: (m) => `${nf.format(m.messages)} respostas`, tip: (m) => costTip(m.model, m),
   });

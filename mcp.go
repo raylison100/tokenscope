@@ -15,7 +15,7 @@ const mcpInstructions = `tokenscope lê os logs locais do Claude Code e mostra o
 
 Como investigar:
 1. where_to_act: os padrões que mais pesam no período, com o que fazer.
-2. top_spenders: ranking por project, session, model, tool, mcp_server, skill, agent, origin, effort, day, hour ou branch.
+2. top_spenders: ranking por project, session, model, tool, command (comando do Bash e do PowerShell), mcp_server, skill, agent, origin, effort, day, hour ou branch.
 3. session_detail: abre uma sessão (respostas mais caras, saltos de contexto com a ferramenta que causou, compactações).
 4. usage_summary: totais de tokens e custo por tipo, e quantas vezes o contexto foi compactado.
 
@@ -74,9 +74,9 @@ var mcpTools = []mcpTool{
 	},
 	{
 		Name:        "top_spenders",
-		Description: "Ranking do período por uma dimensão. Para project, session, model, agent, origin, effort, day, hour, weekday, branch e source ordena por tokens (ou custo com order=cost); para tool, mcp_server e skill ordena pelos tokens estimados devolvidos ao contexto.",
+		Description: "Ranking do período por uma dimensão. Para project, session, model, agent, origin, effort, day, hour, weekday, branch e source ordena por tokens (ou custo com order=cost); para tool, command, mcp_server e skill ordena pelos tokens estimados devolvidos ao contexto; command detalha o Bash e o PowerShell pelo programa rodado (git log, grep, docker compose).",
 		InputSchema: withProps(map[string]any{
-			"dimension": map[string]any{"type": "string", "enum": []string{"project", "session", "model", "tool", "mcp_server", "skill", "agent", "origin", "effort", "day", "hour", "weekday", "branch", "source"}},
+			"dimension": map[string]any{"type": "string", "enum": []string{"project", "session", "model", "tool", "command", "mcp_server", "skill", "agent", "origin", "effort", "day", "hour", "weekday", "branch", "source"}},
 			"limit":     map[string]any{"type": "integer", "description": "Máximo de linhas, padrão 15."},
 			"order":     map[string]any{"type": "string", "enum": []string{"tokens", "cost"}, "description": "Ordenar por tokens (padrão) ou por custo."},
 		}, "dimension"),

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"strings"
 
 	_ "modernc.org/sqlite"
 )
@@ -124,6 +125,9 @@ func OpenStore(path string) (*sql.DB, error) {
 	}
 	db.SetMaxOpenConns(4)
 	if _, err := db.Exec(schema); err != nil {
+		return nil, err
+	}
+	if _, err := db.Exec(`ALTER TABLE tool_calls ADD COLUMN command TEXT NOT NULL DEFAULT ''`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 		return nil, err
 	}
 	return db, nil
