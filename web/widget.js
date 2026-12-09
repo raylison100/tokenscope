@@ -87,8 +87,9 @@ function fit() {
     const target = pipWindow || (popup ? window : null);
     if (!target) return;
     const h = $("card").scrollHeight + (target.outerHeight - target.innerHeight);
-    if (Math.abs(target.outerHeight - h) > 4) {
-      try { target.resizeTo(target.outerWidth, h); } catch {}
+    const w = pipWindow ? target.outerWidth : 300 + (target.outerWidth - target.innerWidth);
+    if (Math.abs(target.outerHeight - h) > 4 || Math.abs(target.outerWidth - w) > 4) {
+      try { target.resizeTo(w, h); } catch {}
     }
   });
 }

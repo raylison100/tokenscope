@@ -3,7 +3,7 @@ description: Liga a barra de status do tokenscope (gasto, contexto e limites de 
 allowed-tools: Read, Edit, Write, Bash
 ---
 
-!`bash "${CLAUDE_PLUGIN_ROOT}/scripts/ensure.sh" >/dev/null; test -x "${CLAUDE_PLUGIN_DATA}/tokenscope" && echo "TOKENSCOPE_OK"`
+!`CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT}" CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" bash "${CLAUDE_PLUGIN_ROOT}/scripts/ensure.sh" >/dev/null 2>&1; test -x "${CLAUDE_PLUGIN_DATA}/tokenscope" && echo "TOKENSCOPE_OK"`
 
 Se a linha acima não mostra TOKENSCOPE_OK, diga ao usuário que o tokenscope não pôde ser baixado e pare.
 
