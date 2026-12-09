@@ -70,6 +70,9 @@ func runWidget(cfg config, action string) error {
 	}
 	url := "http://" + cfg.addr + "/widget.html"
 	appURL := url + "?app=1"
+	if runtime.GOOS == "linux" && !isWSL() {
+		appURL = url + "?launch=1"
+	}
 	if b := findBrowser(); b != "" {
 		if err := startDetached(exec.Command(b, widgetArgs(cfg.dataDir, appURL)...)); err == nil {
 			return nil
@@ -82,7 +85,7 @@ func runWidget(cfg config, action string) error {
 func widgetArgs(dataDir, url string) []string {
 	args := []string{"--app=" + url, "--window-size=300,190"}
 	if runtime.GOOS == "linux" && !isWSL() {
-		args = append(args[:1], "--window-size=320,430", "--user-data-dir="+filepath.Join(dataDir, "widget-browser"), "--no-first-run", "--no-default-browser-check", "--class=tokenscope")
+		args = append(args[:1], "--window-size=320,430", "--user-data-dir="+filepath.Join(dataDir, "widget-browser"), "--no-first-run", "--no-default-browser-check", "--disable-popup-blocking", "--class=tokenscope")
 	}
 	return args
 }
