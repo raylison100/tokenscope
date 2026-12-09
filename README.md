@@ -37,7 +37,7 @@ equivalente, não o que é cobrado.
 O Claude Code entrega à barra de status o percentual usado da janela de 5 horas e do limite
 semanal do plano, com o horário em que cada um reinicia. O tokenscope guarda essas leituras e
 cruza com os logs para mostrar por que a janela está acabando. Para isso, ligue a barra do
-tokenscope uma vez com `/tokenscope:barra` (se você já tem uma barra própria, ela continua
+tokenscope uma vez com `/tokenscope:statusline` (se você já tem uma barra própria, ela continua
 aparecendo, na linha de cima).
 
 Esses dados só existem para assinantes Pro, Max e Ultra e aparecem depois da primeira resposta
@@ -53,7 +53,7 @@ painel.
 
 Com o plugin, o widget abre sozinho ao iniciar o Claude Code e a cada mensagem, sempre que
 estiver fechado; com a extensão do Chrome, ao abrir o navegador. Para parar com isso,
-`/tokenscope:widget desligar` (e `/tokenscope:widget ligar` para voltar). O widget usa o
+`/tokenscope:widget off` (e `/tokenscope:widget on` para voltar). O widget usa o
 Chrome ou o Edge instalado.
 
 ## Instalação
@@ -67,7 +67,7 @@ Chrome ou o Edge instalado.
 2. Feche e abra o Claude Code. O plugin baixa o tokenscope, sobe o serviço e abre o widget.
 3. Ligue a barra de status, que é por onde chegam os limites de 5 horas e semanal:
    ```
-   /tokenscope:barra
+   /tokenscope:statusline
    ```
 
 Os limites chegam pelo Claude Code do **terminal**: o app desktop não roda a barra de status.
@@ -107,10 +107,10 @@ plano, abre o widget e registra o MCP sozinho. Ele traz quatro comandos:
 
 | Comando | O que faz |
 |---|---|
-| `/tokenscope:gasto [dias]` | o Claude resume o gasto e diz os três pontos que mais pesam |
-| `/tokenscope:painel` | abre o painel completo no navegador |
-| `/tokenscope:barra` | liga a barra de status: gasto de hoje e da sessão, contexto e limites de 5 horas e semanal |
-| `/tokenscope:widget [ligar \| desligar]` | abre o widget, ou liga e desliga a abertura automática |
+| `/tokenscope:usage [dias]` | o Claude resume o gasto e diz os três pontos que mais pesam |
+| `/tokenscope:dashboard` | abre o painel completo no navegador |
+| `/tokenscope:statusline` | liga a barra de status: gasto de hoje e da sessão, contexto e limites de 5 horas e semanal |
+| `/tokenscope:widget [on \| off]` | abre o widget, ou liga e desliga a abertura automática |
 
 No Windows, o plugin usa o Git Bash que o Claude Code já usa.
 

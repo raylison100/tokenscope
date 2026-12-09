@@ -445,7 +445,7 @@ function renderGauges(r) {
         <div class="track ${level(w.pct)}"><span style="width:${Math.min(100, w.pct)}%"></span></div>
         <div class="hint ${alert ? "alert" : ""}">${hint}</div></div>`
     : `<div class="gauge off"><div class="label">${label}</div><div class="value">--</div>
-        <div class="hint">Sem leitura recente. Ligue a barra do tokenscope no Claude Code:</div><pre class="code">/tokenscope:barra</pre></div>`;
+        <div class="hint">Sem leitura recente. Ligue a barra do tokenscope no Claude Code:</div><pre class="code">/tokenscope:statusline</pre></div>`;
   const cur = byTok() ? m.tokens : m.cost, prev = byTok() ? m.previous_same_point_tokens : m.previous_same_point;
   const diff = prev ? (cur / prev - 1) : 0;
   $("gauges").innerHTML =
