@@ -29,6 +29,8 @@ func TestOlderVersion(t *testing.T) {
 		{"0.4.1", "0.4.1", false},
 		{"0.4.2", "0.4.1", false},
 		{"0.10.0", "0.9.9", false},
+		{"v0.4.1", "v0.4.2", true},
+		{"v0.4.2", "0.4.2", false},
 	}
 	for _, c := range cases {
 		if got := olderVersion(c.running, c.mine); got != c.want {

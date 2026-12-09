@@ -111,7 +111,7 @@ func olderVersion(running, mine string) bool {
 	if running == "" {
 		return true
 	}
-	a, b := strings.Split(running, "."), strings.Split(mine, ".")
+	a, b := strings.Split(strings.TrimPrefix(running, "v"), "."), strings.Split(strings.TrimPrefix(mine, "v"), ".")
 	for i := 0; i < len(a) || i < len(b); i++ {
 		var x, y int
 		if i < len(a) {

@@ -560,7 +560,7 @@ function paintMetric() {
 }
 fetch("/api/version").then((r) => r.json()).then((v) => {
   if (!v.version) return;
-  $("appVersion").textContent = v.version === "dev" ? "dev" : "v" + v.version;
+  $("appVersion").textContent = v.version === "dev" ? "dev" : "v" + v.version.replace(/^v/, "");
   $("appVersion").hidden = false;
 }).catch(() => {});
 document.querySelectorAll("#metricSeg button").forEach((b) => b.addEventListener("click", () => {
