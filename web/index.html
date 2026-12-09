@@ -128,23 +128,26 @@ document.documentElement.dataset.theme = localStorage.getItem("tokenscope-theme"
     </section>
 
     <section class="panel" data-panel="tools" role="tabpanel" hidden>
-      <div class="cols3">
+      <div class="cols3" id="toolLists">
         <div class="card scroll">
-          <div class="card-head"><h2>Ferramentas</h2><p class="muted">Tokens estimados que cada uma devolveu ao contexto</p></div>
+          <div class="card-head"><h2>Ferramentas</h2><p class="muted">Tokens estimados que cada uma devolveu ao contexto. Clique para detalhar</p></div>
           <div id="tools"></div>
         </div>
         <div class="card scroll">
-          <div class="card-head"><h2>Servidores MCP</h2><p class="muted">Tokens estimados devolvidos por servidor</p></div>
+          <div class="card-head"><h2>Servidores MCP</h2><p class="muted">Tokens estimados devolvidos por servidor. Clique para detalhar</p></div>
           <div id="mcp"></div>
         </div>
         <div class="card scroll">
-          <div class="card-head"><h2>Skills</h2><p class="muted">Quantas vezes cada skill foi carregada</p></div>
+          <div class="card-head"><h2>Skills</h2><p class="muted">Quantas vezes cada skill foi carregada. Clique para detalhar</p></div>
           <div id="skills"></div>
         </div>
       </div>
-      <div class="card scroll" id="commandsCard">
-        <div class="card-head"><h2>Comandos do terminal</h2><p class="muted">O que o Bash e o PowerShell rodaram, pelos tokens estimados que cada comando devolveu ao contexto</p></div>
-        <div id="commands"></div>
+      <div class="card scroll fill" id="toolDetailCard" hidden>
+        <div class="card-head row">
+          <div><h2 id="tdTitle"></h2><p class="muted" id="tdHint"></p></div>
+          <button id="toolBack" type="button" class="ghost">Voltar às ferramentas</button>
+        </div>
+        <div id="toolDetail"></div>
       </div>
     </section>
 
@@ -162,6 +165,21 @@ document.documentElement.dataset.theme = localStorage.getItem("tokenscope-theme"
   <footer class="muted">Os dados ficam só nesta máquina. Tokens contados dos logs do Claude Code. O custo em dólar é o preço de tabela da API; em plano de assinatura ele mostra o equivalente, não o que é cobrado.</footer>
 </div>
 <div id="tip" class="tip" role="tooltip" hidden></div>
+  <dialog id="updateDialog" class="upd" aria-labelledby="updTitle">
+    <h2 id="updTitle">Nova versão do tokenscope</h2>
+    <p class="muted" id="updFrom"></p>
+    <h3>O que mudou</h3>
+    <ul id="updChanges"></ul>
+    <h3>Como atualizar</h3>
+    <p>No terminal (no Windows, no PowerShell):</p>
+    <pre class="code" id="updCmd">claude plugin marketplace update tokenscope
+claude plugin update tokenscope@tokenscope</pre>
+    <p class="muted">Depois feche e abra o Claude Code. O serviço é trocado sozinho e este selo volta a mostrar a versão. Instalou sem o plugin? Veja as outras formas no <a href="https://github.com/raylison100/tokenscope#readme" target="_blank" rel="noopener">README</a>.</p>
+    <div class="upd-actions">
+      <button id="updCopy" type="button">Copiar comandos</button>
+      <button id="updClose" type="button" class="ghost">Fechar</button>
+    </div>
+  </dialog>
 <script src="app.js"></script>
 </body>
 </html>

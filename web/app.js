@@ -385,6 +385,84 @@ async function openSession(id) {
   }
 }
 
+function showToolLists(list) {
+  $("toolLists").hidden = !list;
+  $("toolDetailCard").hidden = list;
+}
+
+/** Opens the detail of a tool, MCP server, skill or terminal command: totals, commands, sessions, projects and largest calls. */
+async function openTool(kind, name, label) {
+  showToolLists(false);
+  $("tdTitle").textContent = label || name;
+  $("tdHint").textContent = { tool: "Ferramenta", server: "Servidor MCP", skill: "Skill", command: "Comando do terminal" }[kind] + " · tokens estimados que devolveu ao contexto no período";
+  const el = $("toolDetail");
+  el.innerHTML = `<div class="empty">Carregando...</div>`;
+  try {
+    const d = await getJSON(`/api/tool?kind=${kind}&name=${encodeURIComponent(name)}&` + query());
+    const s = d.summary[0] || {};
+    if (!s.calls) { el.innerHTML = `<div class="empty">Nada no período.</div>`; return; }
+    const kpis = [
+      ["Chamadas", nf.format(s.calls), `em ${nf.format(s.days)} ${s.days === 1 ? "dia" : "dias"}`],
+      ["Tokens devolvidos", tokens(s.result_chars / 4), "estimados pelo tamanho do resultado"],
+      ["Média por chamada", tokens(s.result_chars / 4 / s.calls), ""],
+      ["Maior chamada", tokens(s.largest_chars / 4), ""],
+      ["Sessões", nf.format(s.sessions), ""],
+      ["Erros", nf.format(s.errors), s.calls ? pct(s.errors / s.calls) + " das chamadas" : ""],
+    ];
+    const subTools = kind === "server" && d.tools.length > 1;
+    el.innerHTML = `<div class="sd-grid">${kpis.map(([l, v, h]) => `<div class="kpi"><div class="label">${l}</div><div class="value">${v}</div>${h ? `<div class="hint">${h}</div>` : ""}</div>`).join("")}</div>
+      ${d.commands.length && kind !== "command" ? `<h2>Comandos</h2><p class="muted">Clique num comando para ver onde ele pesou</p><div id="tdCommands"></div>` : ""}
+      ${subTools ? `<h2 style="margin-top:14px">Ferramentas deste servidor</h2><div id="tdTools"></div>` : ""}
+      <div class="td-cols" style="margin-top:14px">
+        <div><h2>Sessões que mais usaram</h2><p class="muted">Clique para ver por que a sessão pesou</p><div id="tdSessions"></div></div>
+        <div><h2>Projetos</h2><div id="tdProjects"></div></div>
+      </div>
+      <h2 style="margin-top:14px">Maiores chamadas</h2>
+      <table><thead><tr><th>Dia</th><th>Sessão</th><th>${kind === "server" ? "Ferramenta" : "Comando"}</th><th class="r">Tokens devolvidos</th></tr></thead><tbody>` +
+      d.largest.map((c) => `<tr class="clickable" data-id="${esc(c.session_id)}"><td>${esc(c.day.slice(8, 10) + "/" + c.day.slice(5, 7))}</td><td><div class="prompt">${esc(c.prompt || c.session_id.slice(0, 8))}</div></td>` +
+        `<td>${esc(kind === "server" ? toolName(c.tool) : c.command || toolName(c.tool))}${c.is_error ? ' <span class="muted">(erro)</span>' : ""}</td><td class="r">${tokens(c.result_chars / 4)}</td></tr>`).join("") + `</tbody></table>`;
+    const goSession = (id) => { location.hash = "sessions"; openSession(id); };
+    el.querySelectorAll("tr.clickable").forEach((tr) => tr.addEventListener("click", () => goSession(tr.dataset.id)));
+    const callBars = (key) => ({ value: (r) => r.result_chars, fmt: (r) => tokens(r.result_chars / 4), sub: (r) => `${nf.format(r.calls)} chamadas` });
+    if (d.commands.length && kind !== "command") renderBars("tdCommands", d.commands, { ...callBars(), label: (c) => c.command,
+      tip: (c) => `<b>${esc(c.command)}</b>` + tipRows([["Chamadas", nf.format(c.calls)], ["Tokens devolvidos (estim.)", tokens(c.result_chars / 4)],
+        ["Média por chamada", tokens(c.result_chars / 4 / c.calls)], ["Erros", nf.format(c.errors)]]),
+      click: (c) => openTool("command", c.command, c.command) });
+    if (subTools) renderBars("tdTools", d.tools, { ...callBars(), label: (t) => toolName(t.tool), title: (t) => t.tool, click: (t) => openTool("tool", t.tool, toolName(t.tool)) });
+    renderBars("tdSessions", d.sessions, { ...callBars(), label: (x) => x.prompt || x.session_id.slice(0, 8), title: (x) => x.prompt, click: (x) => goSession(x.session_id) });
+    renderBars("tdProjects", d.projects, { ...callBars(), label: (p) => shortPath(p.project), title: (p) => p.project });
+  } catch (e) {
+    el.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+  }
+}
+
+$("toolBack").addEventListener("click", () => showToolLists(true));
+
+/** Turns the version label into an update button when a newer release exists. */
+async function checkForUpdate() {
+  try {
+    const u = await getJSON("/api/update");
+    const el = $("appVersion");
+    if (!u.current) return;
+    el.hidden = false;
+    if (!u.available) { el.textContent = u.current === "dev" ? "dev" : "v" + u.current.replace(/^v/, ""); return; }
+    const latest = "v" + u.latest.replace(/^v/, "");
+    el.textContent = "Atualizar para " + latest;
+    el.classList.add("update");
+    el.title = "Há uma versão nova do tokenscope. Clique para ver o que mudou e como atualizar";
+    el.hidden = false;
+    $("updFrom").textContent = `Você está na v${u.current.replace(/^v/, "")}; a mais recente é a ${latest}.`;
+    $("updChanges").innerHTML = (u.changes.length ? u.changes : ["Veja as notas da versão no GitHub."]).map((c) => `<li>${esc(c)}</li>`).join("");
+    el.onclick = (ev) => { ev.preventDefault(); $("updateDialog").showModal(); };
+  } catch {}
+}
+$("updClose").addEventListener("click", () => $("updateDialog").close());
+$("updCopy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText($("updCmd").textContent); $("updCopy").textContent = "Copiado"; setTimeout(() => ($("updCopy").textContent = "Copiar comandos"), 2000); } catch {}
+});
+checkForUpdate();
+setInterval(checkForUpdate, 3600000);
+
 let last = null;
 async function load() {
   const o = await getJSON("/api/overview?" + query());
@@ -405,21 +483,15 @@ async function load() {
     sub: (t) => `${nf.format(t.calls)} chamadas`,
     tip: (t) => `<b>${esc(t.tool)}</b>` + tipRows([["Chamadas", nf.format(t.calls)], ["Tokens devolvidos (estim.)", tokens(t.result_chars / 4)],
       ["Média por chamada", tokens(t.result_chars / 4 / t.calls)], ["Erros", nf.format(t.errors)]]) +
-      (t.tool === "Bash" || t.tool === "PowerShell" ? `<div class="row"><span>Clique para ver por comando</span></div>` : ""),
-    click: (t) => { if (t.tool === "Bash" || t.tool === "PowerShell") $("commandsCard").scrollIntoView({ behavior: "smooth", block: "start" }); },
+      `<div class="row"><span>${t.tool === "Bash" || t.tool === "PowerShell" ? "Clique para ver por comando" : "Clique para detalhar"}</span></div>`,
+    click: (t) => openTool("tool", t.tool, toolName(t.tool)),
   });
   renderBars("mcp", o.mcp, {
     label: (m) => m.server.replace(/^plugin_[^_]+_/, ""), title: (m) => m.server, value: (m) => m.result_chars,
     fmt: (m) => tokens(m.result_chars / 4), sub: (m) => `${nf.format(m.calls)} chamadas`,
+    click: (m) => openTool("server", m.server, m.server.replace(/^plugin_[^_]+_/, "")),
   });
-  renderBars("skills", o.skills, { label: (s) => s.skill, value: (s) => s.calls, fmt: (s) => nf.format(s.calls) + " vezes" });
-  renderBars("commands", o.commands, {
-    label: (c) => c.command, value: (c) => c.result_chars, fmt: (c) => tokens(c.result_chars / 4),
-    sub: (c) => `${nf.format(c.calls)} chamadas`,
-    tip: (c) => `<b>${esc(c.command)}</b>` + tipRows([["Chamadas", nf.format(c.calls)], ["Tokens devolvidos (estim.)", tokens(c.result_chars / 4)],
-      ["Média por chamada", tokens(c.result_chars / 4 / c.calls)], ["Erros", nf.format(c.errors)],
-      ["Pelo", c.powershell >= c.calls ? "PowerShell" : c.powershell > 0 ? "Bash e PowerShell" : "Bash"]]),
-  });
+  renderBars("skills", o.skills, { label: (s) => s.skill, value: (s) => s.calls, fmt: (s) => nf.format(s.calls) + " vezes", click: (s) => openTool("skill", s.skill, s.skill) });
   renderBars("models", o.models, {
     label: (m) => m.model, value: mv, fmt: (m) => mf(mv(m)), sub: (m) => `${nf.format(m.messages)} respostas`, tip: (m) => costTip(m.model, m),
   });
@@ -558,11 +630,6 @@ function paintMetric() {
   });
   document.querySelectorAll("[data-tok]").forEach((n) => { n.textContent = byTok() ? n.dataset.tok : n.dataset.cost; });
 }
-fetch("/api/version").then((r) => r.json()).then((v) => {
-  if (!v.version) return;
-  $("appVersion").textContent = v.version === "dev" ? "dev" : "v" + v.version.replace(/^v/, "");
-  $("appVersion").hidden = false;
-}).catch(() => {});
 document.querySelectorAll("#metricSeg button").forEach((b) => b.addEventListener("click", () => {
   if (state.metric === b.dataset.metric) return;
   state.metric = b.dataset.metric;

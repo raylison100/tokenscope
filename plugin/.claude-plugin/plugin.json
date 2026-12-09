@@ -1,6 +1,6 @@
 {
   "name": "tokenscope",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "description": "Monitor local do consumo de tokens do Claude Code: painel, gasto na barra de status e um MCP para o Claude analisar o próprio consumo.",
   "author": {
     "name": "raylison100",

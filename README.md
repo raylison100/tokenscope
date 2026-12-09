@@ -23,9 +23,15 @@ O painel cabe numa tela, separado em abas:
 - **Projetos e sessões**: custo por pasta (clique para filtrar) e as sessões mais caras; ao
   abrir uma sessão, as respostas mais caras, as ferramentas que mais encheram o contexto e o
   crescimento do contexto;
-- **Ferramentas**: ferramentas, servidores MCP e skills pelo volume que devolveram ao contexto, e os
-  comandos que o Bash e o PowerShell rodaram (git log, grep, docker compose...) pelo mesmo critério;
+- **Ferramentas**: ferramentas, servidores MCP e skills pelo volume que devolveram ao contexto. Clicar
+  num item abre o detalhe: os comandos que o Bash e o PowerShell rodaram (git log, grep, docker
+  compose...), as ferramentas de cada servidor MCP, as sessões e os projetos que mais usaram e as
+  maiores chamadas;
 - **Modelos e agentes**: modelo, conversa principal x subagentes, esforço e onde o Claude rodou.
+
+O cabeçalho mostra a versão em uso. Quando sai uma versão nova, ela vira um botão "Atualizar" com o
+que mudou e os comandos para atualizar; para isso o serviço consulta as versões publicadas no GitHub
+no máximo a cada 6 horas (desligue com a variável `TOKENSCOPE_NO_UPDATE_CHECK=1`).
 
 O painel se atualiza sozinho a cada 30 segundos. O ícone de sol e lua troca entre os temas
 Drácula e Light.

@@ -36,6 +36,8 @@ func (s *Server) Handler() http.Handler {
 	}))
 	mux.HandleFunc("/api/version", handleVersion)
 	mux.HandleFunc("/api/quit", handleQuit)
+	mux.HandleFunc("/api/update", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, checkUpdate(), nil) })
+	mux.HandleFunc("/api/tool", s.handleTool)
 	mux.HandleFunc("/api/filters", s.handleFilters)
 	mux.HandleFunc("/api/overview", s.handleOverview)
 	mux.HandleFunc("/api/session", s.handleSession)
@@ -120,6 +122,11 @@ func (s *Server) handleFilters(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 	v, err := Overview(s.db, queryFromRequest(r))
+	writeJSON(w, v, err)
+}
+
+func (s *Server) handleTool(w http.ResponseWriter, r *http.Request) {
+	v, err := ToolDetail(s.db, queryFromRequest(r), r.URL.Query().Get("kind"), r.URL.Query().Get("name"))
 	writeJSON(w, v, err)
 }
 
