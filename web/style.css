@@ -229,6 +229,8 @@ td.hit { color: #e0474c; font-weight: 600; }
 .wline text { fill: var(--text-secondary); font-size: 11px; }
 
 .status .seg { margin-left: 6px; }
+.status .ver { margin-left: 6px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-secondary); text-decoration: none; font-size: 12px; font-variant-numeric: tabular-nums; }
+.status .ver:hover { color: var(--text-primary); border-color: var(--text-secondary); }
 .status .seg button { font-size: 12px; padding: 4px 10px; }
 .sd-why { margin: 0 0 12px; padding-left: 18px; }
 .sd-why li { margin: 4px 0; line-height: 1.45; }

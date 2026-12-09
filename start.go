@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -29,7 +30,16 @@ func alive(addr string, timeout time.Duration) bool {
 // runStart starts the service in the background when nothing answers at the configured address.
 func runStart(cfg config) error {
 	if alive(cfg.addr, time.Second) {
-		if version == "dev" || serviceVersion(cfg.addr) == version || !quitService(cfg.addr) {
+		running := serviceVersion(cfg.addr)
+		if version == "dev" || !olderVersion(running, version) {
+			return nil
+		}
+		stopped := quitService(cfg.addr)
+		if !stopped && running == "" {
+			killServices()
+			stopped = waitDown(cfg.addr)
+		}
+		if !stopped {
 			return nil
 		}
 	}
@@ -82,6 +92,11 @@ func quitService(addr string) bool {
 	if res.StatusCode != http.StatusNoContent {
 		return false
 	}
+	return waitDown(addr)
+}
+
+// waitDown waits up to five seconds for the service at addr to stop answering.
+func waitDown(addr string) bool {
 	for i := 0; i < 20; i++ {
 		time.Sleep(250 * time.Millisecond)
 		if !alive(addr, 300*time.Millisecond) {
@@ -89,6 +104,43 @@ func quitService(addr string) bool {
 		}
 	}
 	return false
+}
+
+// olderVersion reports whether running, as reported by the service, is older than mine; an empty one counts as older.
+func olderVersion(running, mine string) bool {
+	if running == "" {
+		return true
+	}
+	a, b := strings.Split(running, "."), strings.Split(mine, ".")
+	for i := 0; i < len(a) || i < len(b); i++ {
+		var x, y int
+		if i < len(a) {
+			x, _ = strconv.Atoi(a[i])
+		}
+		if i < len(b) {
+			y, _ = strconv.Atoi(b[i])
+		}
+		if x != y {
+			return x < y
+		}
+	}
+	return false
+}
+
+// killServices stops the tokenscope services of this user that predate /api/quit.
+func killServices() {
+	var cmd *exec.Cmd
+	if runtime.GOOS == "windows" {
+		script := `Get-CimInstance Win32_Process -Filter "Name='tokenscope.exe'" | ` +
+			`Where-Object { $_.ProcessId -ne [int]$env:TS_SELF -and $_.CommandLine -match '\sserve(\s|$)' } | ` +
+			`ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`
+		cmd = exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", script)
+		cmd.Env = append(os.Environ(), fmt.Sprintf("TS_SELF=%d", os.Getpid()))
+		hideWindow(cmd)
+	} else {
+		cmd = exec.Command("pkill", "-u", strconv.Itoa(os.Getuid()), "-f", `tokenscope(\.exe)? serve( |$)`)
+	}
+	_ = cmd.Run()
 }
 
 type statusInput struct {

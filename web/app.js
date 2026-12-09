@@ -558,6 +558,11 @@ function paintMetric() {
   });
   document.querySelectorAll("[data-tok]").forEach((n) => { n.textContent = byTok() ? n.dataset.tok : n.dataset.cost; });
 }
+fetch("/api/version").then((r) => r.json()).then((v) => {
+  if (!v.version) return;
+  $("appVersion").textContent = v.version === "dev" ? "dev" : "v" + v.version;
+  $("appVersion").hidden = false;
+}).catch(() => {});
 document.querySelectorAll("#metricSeg button").forEach((b) => b.addEventListener("click", () => {
   if (state.metric === b.dataset.metric) return;
   state.metric = b.dataset.metric;

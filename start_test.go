@@ -17,3 +17,22 @@ func TestStatuslineWithoutService(t *testing.T) {
 		t.Fatalf("got %q, want %q", out.String(), want)
 	}
 }
+
+func TestOlderVersion(t *testing.T) {
+	cases := []struct {
+		running, mine string
+		want          bool
+	}{
+		{"", "0.4.1", true},
+		{"0.3.6", "0.4.1", true},
+		{"0.3.14", "0.4.1", true},
+		{"0.4.1", "0.4.1", false},
+		{"0.4.2", "0.4.1", false},
+		{"0.10.0", "0.9.9", false},
+	}
+	for _, c := range cases {
+		if got := olderVersion(c.running, c.mine); got != c.want {
+			t.Errorf("olderVersion(%q, %q) = %v", c.running, c.mine, got)
+		}
+	}
+}
