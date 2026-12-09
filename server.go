@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -28,7 +29,13 @@ type Server struct {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	static, _ := fs.Sub(webFS, "web")
-	mux.Handle("/", http.FileServer(http.FS(static)))
+	files := http.FileServer(http.FS(static))
+	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		files.ServeHTTP(w, r)
+	}))
+	mux.HandleFunc("/api/version", handleVersion)
+	mux.HandleFunc("/api/quit", handleQuit)
 	mux.HandleFunc("/api/filters", s.handleFilters)
 	mux.HandleFunc("/api/overview", s.handleOverview)
 	mux.HandleFunc("/api/session", s.handleSession)
@@ -38,6 +45,25 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/limits", s.handleLimits)
 	mux.HandleFunc("/api/scan", s.handleScan)
 	return localOnly(mux)
+}
+
+// handleVersion returns the version of the running service.
+func handleVersion(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{"version": version})
+}
+
+// handleQuit stops the service when asked by a local tokenscope command, never by a web page.
+func handleQuit(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost || r.Header.Get("X-Tokenscope-Quit") != "1" || r.Header.Get("Origin") != "" {
+		http.Error(w, "não permitido", http.StatusForbidden)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		os.Exit(0)
+	}()
 }
 
 // localOnly rejects requests whose Host header is not a loopback name, blocking DNS rebinding.

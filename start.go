@@ -29,7 +29,9 @@ func alive(addr string, timeout time.Duration) bool {
 // runStart starts the service in the background when nothing answers at the configured address.
 func runStart(cfg config) error {
 	if alive(cfg.addr, time.Second) {
-		return nil
+		if version == "dev" || serviceVersion(cfg.addr) == version || !quitService(cfg.addr) {
+			return nil
+		}
 	}
 	self, err := os.Executable()
 	if err != nil {
@@ -45,6 +47,48 @@ func runStart(cfg config) error {
 		time.Sleep(250 * time.Millisecond)
 	}
 	return fmt.Errorf("o serviço não respondeu em %s", cfg.addr)
+}
+
+// serviceVersion returns the version of the service at addr, or an empty string when it does not say.
+func serviceVersion(addr string) string {
+	c := http.Client{Timeout: time.Second}
+	res, err := c.Get("http://" + addr + "/api/version")
+	if err != nil {
+		return ""
+	}
+	defer res.Body.Close()
+	var v struct {
+		Version string `json:"version"`
+	}
+	if json.NewDecoder(res.Body).Decode(&v) != nil {
+		return ""
+	}
+	return v.Version
+}
+
+// quitService asks the service at addr to quit and reports whether it stopped answering.
+func quitService(addr string) bool {
+	req, err := http.NewRequest(http.MethodPost, "http://"+addr+"/api/quit", nil)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("X-Tokenscope-Quit", "1")
+	c := http.Client{Timeout: time.Second}
+	res, err := c.Do(req)
+	if err != nil {
+		return false
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusNoContent {
+		return false
+	}
+	for i := 0; i < 20; i++ {
+		time.Sleep(250 * time.Millisecond)
+		if !alive(addr, 300*time.Millisecond) {
+			return true
+		}
+	}
+	return false
 }
 
 type statusInput struct {
