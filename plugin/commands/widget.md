@@ -4,7 +4,7 @@ argument-hint: "[on | off]"
 allowed-tools: Bash
 ---
 
-!`"${CLAUDE_PLUGIN_DATA}/tokenscope" widget $ARGUMENTS && echo "WIDGET_OK"`
+!`bash "${CLAUDE_PLUGIN_ROOT}/scripts/ensure.sh" >/dev/null; "${CLAUDE_PLUGIN_DATA}/tokenscope" widget $ARGUMENTS && echo "WIDGET_OK"`
 
 Se a linha acima mostra WIDGET_OK, responda ao usuário numa frase só, conforme o que foi pedido em "$ARGUMENTS":
 

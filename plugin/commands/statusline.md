@@ -3,6 +3,10 @@ description: Liga a barra de status do tokenscope (gasto, contexto e limites de 
 allowed-tools: Read, Edit, Write, Bash
 ---
 
+!`bash "${CLAUDE_PLUGIN_ROOT}/scripts/ensure.sh" >/dev/null; test -x "${CLAUDE_PLUGIN_DATA}/tokenscope" && echo "TOKENSCOPE_OK"`
+
+Se a linha acima não mostra TOKENSCOPE_OK, diga ao usuário que o tokenscope não pôde ser baixado e pare.
+
 Configure a barra de status do Claude Code para mostrar o tokenscope. É por ela que o tokenscope recebe o uso dos limites de 5 horas e semanal do plano, então o widget e a aba Limites do painel dependem dela.
 
 O comando da barra é este, exatamente:
