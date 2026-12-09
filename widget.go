@@ -67,11 +67,20 @@ func runWidget(cfg config, action string) error {
 	}
 	url := "http://" + cfg.addr + "/widget.html"
 	if b := findBrowser(); b != "" {
-		if err := startDetached(exec.Command(b, "--app="+url, "--window-size=300,190")); err == nil {
+		if err := startDetached(exec.Command(b, widgetArgs(cfg.dataDir, url)...)); err == nil {
 			return nil
 		}
 	}
 	return openBrowser(url)
+}
+
+// widgetArgs returns the browser arguments for the widget app window; on Linux it gets its own profile so the window size is honored.
+func widgetArgs(dataDir, url string) []string {
+	args := []string{"--app=" + url, "--window-size=300,190"}
+	if runtime.GOOS == "linux" && !isWSL() {
+		args = append(args, "--user-data-dir="+filepath.Join(dataDir, "widget-browser"), "--no-first-run", "--no-default-browser-check", "--class=tokenscope")
+	}
+	return args
 }
 
 // findBrowser returns the path of an installed Chromium-based browser that supports app windows.
