@@ -195,6 +195,7 @@ Ferramentas expostas:
 |---|---|
 | `where_to_act` | os pontos que mais pesam no período, com valor e ação sugerida |
 | `top_spenders` | ranking por projeto, sessão, modelo, ferramenta, servidor MCP, skill, dia, hora e outros |
+| `tool_detail` | uma ferramenta, comando do terminal, servidor MCP ou skill: comandos que rodou, sessões e projetos que mais usaram e maiores chamadas |
 | `session_detail` | onde uma sessão gastou: respostas mais caras, ferramentas e crescimento do contexto |
 | `usage_summary` | totais e divisão do custo no período |
 | `limit_status` | limites de 5 horas e semanal, previsão de estouro, o que consumiu a janela e o histórico das janelas |
