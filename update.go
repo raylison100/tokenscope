@@ -26,11 +26,11 @@ var updateCache struct {
 	info updateInfo
 }
 
-// checkUpdate returns the newest published version and what changed since the running one, asking GitHub at most every six hours.
+// checkUpdate returns the newest published version and what changed since the running one, asking GitHub at most once an hour.
 func checkUpdate() updateInfo {
 	updateCache.Lock()
 	defer updateCache.Unlock()
-	if !updateCache.at.IsZero() && time.Since(updateCache.at) < 6*time.Hour {
+	if !updateCache.at.IsZero() && time.Since(updateCache.at) < time.Hour {
 		return updateCache.info
 	}
 	info := updateInfo{Current: version, Changes: []string{}}
@@ -44,7 +44,7 @@ func checkUpdate() updateInfo {
 		HTMLURL string `json:"html_url"`
 	}
 	if err := githubGet(repoAPI+"/releases/latest", &rel); err != nil || rel.TagName == "" {
-		updateCache.at = time.Now().Add(-5 * time.Hour)
+		updateCache.at = time.Now().Add(-50 * time.Minute)
 		updateCache.info = info
 		return info
 	}

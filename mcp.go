@@ -2,11 +2,13 @@ package main
 
 import (
 	"bufio"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log"
 	"os"
+	"strings"
 	"sync"
 	"time"
 )
@@ -16,8 +18,9 @@ const mcpInstructions = `tokenscope lê os logs locais do Claude Code e mostra o
 Como investigar:
 1. where_to_act: os padrões que mais pesam no período, com o que fazer.
 2. top_spenders: ranking por project, session, model, tool, command (comando do Bash e do PowerShell), mcp_server, skill, agent, origin, effort, day, hour ou branch.
-3. session_detail: abre uma sessão (respostas mais caras, saltos de contexto com a ferramenta que causou, compactações).
-4. usage_summary: totais de tokens e custo por tipo, e quantas vezes o contexto foi compactado.
+3. tool_detail: abre uma ferramenta, servidor MCP, skill ou comando do terminal do ranking (comandos que rodou, sessões e projetos que mais usaram, maiores chamadas).
+4. session_detail: abre uma sessão (respostas mais caras, saltos de contexto com a ferramenta que causou, compactações).
+5. usage_summary: totais de tokens e custo por tipo, e quantas vezes o contexto foi compactado.
 
 Leitura dos números:
 - Custo em dólar pelo preço de tabela da API; em assinatura é o equivalente, não a cobrança.
@@ -80,6 +83,14 @@ var mcpTools = []mcpTool{
 			"limit":     map[string]any{"type": "integer", "description": "Máximo de linhas, padrão 15."},
 			"order":     map[string]any{"type": "string", "enum": []string{"tokens", "cost"}, "description": "Ordenar por tokens (padrão) ou por custo."},
 		}, "dimension"),
+	},
+	{
+		Name:        "tool_detail",
+		Description: "Detalha um item do ranking de ferramentas no período: chamadas, caracteres devolvidos ao contexto (tokens estimados = result_chars / 4), média e maior chamada, erros; os comandos que rodou (Bash e PowerShell), as ferramentas de um servidor MCP, as sessões (com session_id e título) e os projetos que mais usaram e as maiores chamadas. Use depois de top_spenders com dimension tool, command, mcp_server ou skill para entender onde e por que o item pesa; abra as sessões citadas com session_detail.",
+		InputSchema: withProps(map[string]any{
+			"kind": map[string]any{"type": "string", "enum": []string{"tool", "command", "mcp_server", "skill"}, "description": "Tipo do item: tool (ex.: Bash, Read), command (ex.: cat, git log), mcp_server ou skill."},
+			"name": map[string]any{"type": "string", "description": "Nome exato como aparece em top_spenders."},
+		}, "kind", "name"),
 	},
 	{
 		Name:        "session_detail",
@@ -186,6 +197,8 @@ type toolArgs struct {
 	Limit     int    `json:"limit"`
 	SessionID string `json:"session_id"`
 	Order     string `json:"order"`
+	Kind      string `json:"kind"`
+	Name      string `json:"name"`
 }
 
 func (s *mcpServer) call(raw json.RawMessage) map[string]any {
@@ -218,6 +231,21 @@ func (s *mcpServer) call(raw json.RawMessage) map[string]any {
 		result = map[string]any{"period_days": days, "insights": ins}
 	case "top_spenders":
 		result, err = Ranking(db, q, a.Dimension, a.Limit)
+	case "tool_detail":
+		kind, ok := map[string]string{"tool": "tool", "command": "command", "mcp_server": "server", "skill": "skill"}[a.Kind]
+		if !ok || a.Name == "" {
+			err = fmt.Errorf("informe kind (tool, command, mcp_server ou skill) e name")
+			break
+		}
+		var d map[string]any
+		d, err = ToolDetail(db, q, kind, a.Name)
+		if err == nil && emptyDetail(d) {
+			err = notFoundError(db, q, a.Kind, a.Name)
+		}
+		if err == nil {
+			d["kind"], d["period_days"] = a.Kind, days
+			result = d
+		}
 	case "session_detail":
 		result, err = SessionDetail(db, a.SessionID)
 	case "limit_status":
@@ -236,6 +264,45 @@ func (s *mcpServer) call(raw json.RawMessage) map[string]any {
 	}
 	b, _ := json.MarshalIndent(result, "", " ")
 	return map[string]any{"content": []map[string]any{{"type": "text", "text": string(b)}}}
+}
+
+// emptyDetail reports whether a tool detail found no calls.
+func emptyDetail(d map[string]any) bool {
+	rows, _ := d["summary"].([]map[string]any)
+	if len(rows) == 0 {
+		return true
+	}
+	n, _ := rows[0]["calls"].(int64)
+	return n == 0
+}
+
+// notFoundError explains that nothing matched and lists the closest names of that kind in the period.
+func notFoundError(db *sql.DB, q Query, kind, name string) error {
+	dim := map[string]string{"tool": "tool", "command": "command", "mcp_server": "mcp_server", "skill": "skill"}[kind]
+	if dim == "" {
+		return fmt.Errorf("kind deve ser tool, command, mcp_server ou skill")
+	}
+	rows, err := Ranking(db, q, dim, 200)
+	if err != nil {
+		return fmt.Errorf("nada encontrado para %s %q no período", kind, name)
+	}
+	var names, close []string
+	needle := strings.ToLower(name)
+	for _, r := range rows {
+		if v, ok := r["name"].(string); ok && v != "" {
+			names = append(names, v)
+			if strings.Contains(strings.ToLower(v), needle) {
+				close = append(close, v)
+			}
+		}
+	}
+	if len(close) == 0 {
+		close = names
+	}
+	if len(close) > 15 {
+		close = close[:15]
+	}
+	return fmt.Errorf("nada encontrado para %s %q no período. Use o nome exato de top_spenders: %s", kind, name, strings.Join(close, ", "))
 }
 
 func (s *mcpServer) refresh() {
