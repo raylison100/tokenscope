@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Tokenscope",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "Quanto o Claude Code gastou hoje e onde agir, a um clique. Lê os dados do tokenscope instalado na sua máquina.",
   "homepage_url": "https://github.com/raylison100/tokenscope",
   "icons": {

@@ -30,7 +30,8 @@ O painel cabe numa tela, separado em abas:
 - **Modelos e agentes**: modelo, conversa principal x subagentes, esforço e onde o Claude rodou.
 
 O cabeçalho mostra a versão em uso. Quando sai uma versão nova, ela vira um botão "Atualizar" com o
-que mudou e os comandos para atualizar; para isso o serviço consulta as versões publicadas no GitHub
+que mudou, o botão "Atualizar agora" (instalação pelo plugin: atualiza o plugin, baixa a versão nova e
+troca o serviço sem fechar o Claude Code) e os comandos para quem prefere o terminal; para isso o serviço consulta as versões publicadas no GitHub
 no máximo uma vez por hora (desligue com a variável `TOKENSCOPE_NO_UPDATE_CHECK=1`).
 
 O painel se atualiza sozinho a cada 30 segundos. O ícone de sol e lua troca entre os temas

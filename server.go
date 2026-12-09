@@ -18,6 +18,7 @@ import (
 var webFS embed.FS
 
 type Server struct {
+	addr    string
 	dataDir string
 	db      *sql.DB
 	scanner *Scanner
@@ -37,6 +38,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/version", handleVersion)
 	mux.HandleFunc("/api/quit", handleQuit)
 	mux.HandleFunc("/api/update", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, checkUpdate(), nil) })
+	mux.HandleFunc("/api/self-update", s.handleSelfUpdate)
 	mux.HandleFunc("/api/tool", s.handleTool)
 	mux.HandleFunc("/api/filters", s.handleFilters)
 	mux.HandleFunc("/api/overview", s.handleOverview)

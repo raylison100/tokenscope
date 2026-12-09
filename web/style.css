@@ -242,6 +242,11 @@ td.hit { color: #e0474c; font-weight: 600; }
 .upd ul { margin: 0; padding-left: 18px; max-height: 240px; overflow: auto; }
 .upd li { margin: 4px 0; line-height: 1.4; }
 .upd-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+.upd-actions.start { justify-content: flex-start; margin-top: 8px; }
+.upd button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.upd button.primary:disabled { opacity: .6; cursor: progress; }
+.upd-status { margin: 8px 0 0; min-height: 1.2em; }
+.upd-status.err { color: var(--critical, #e5534b); }
 .status .seg button { font-size: 12px; padding: 4px 10px; }
 .sd-why { margin: 0 0 12px; padding-left: 18px; }
 .sd-why li { margin: 4px 0; line-height: 1.45; }

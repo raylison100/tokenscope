@@ -18,6 +18,7 @@ type updateInfo struct {
 	Available bool     `json:"available"`
 	Changes   []string `json:"changes"`
 	URL       string   `json:"url"`
+	Plugin    bool     `json:"self_update"`
 }
 
 var updateCache struct {
@@ -28,6 +29,13 @@ var updateCache struct {
 
 // checkUpdate returns the newest published version and what changed since the running one, asking GitHub at most once an hour.
 func checkUpdate() updateInfo {
+	info := cachedUpdate()
+	info.Plugin = pluginDataDir() != ""
+	return info
+}
+
+// cachedUpdate asks GitHub for the newest release, reusing the answer for an hour.
+func cachedUpdate() updateInfo {
 	updateCache.Lock()
 	defer updateCache.Unlock()
 	if !updateCache.at.IsZero() && time.Since(updateCache.at) < time.Hour {

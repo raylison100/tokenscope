@@ -173,7 +173,7 @@ func runServe(cfg config) error {
 	if cfg.open {
 		_ = openBrowser(url)
 	}
-	srv := &Server{dataDir: cfg.dataDir, db: sc.db, scanner: sc, roots: roots}
+	srv := &Server{addr: cfg.addr, dataDir: cfg.dataDir, db: sc.db, scanner: sc, roots: roots}
 	return http.Serve(ln, srv.Handler())
 }
 

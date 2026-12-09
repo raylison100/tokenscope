@@ -453,10 +453,55 @@ async function checkForUpdate() {
     el.hidden = false;
     $("updFrom").textContent = `Você está na v${u.current.replace(/^v/, "")}; a mais recente é a ${latest}.`;
     $("updChanges").innerHTML = (u.changes.length ? u.changes : ["Veja as notas da versão no GitHub."]).map((c) => `<li>${esc(c)}</li>`).join("");
+    $("updSelf").hidden = !u.self_update;
+    $("updTermTitle").textContent = u.self_update ? "Ou pelo terminal" : "Como atualizar";
+    $("updTermHint").hidden = u.self_update;
     el.onclick = (ev) => { ev.preventDefault(); $("updateDialog").showModal(); };
   } catch {}
 }
 $("updClose").addEventListener("click", () => $("updateDialog").close());
+
+/** Runs the update from the dashboard and reloads the page once the new service answers. */
+async function updateNow() {
+  const btn = $("updNow"), st = $("updStatus");
+  const say = (t, err) => { st.textContent = t; st.classList.toggle("err", !!err); };
+  btn.disabled = true;
+  say("Atualizando o plugin...");
+  let target = "";
+  try {
+    const r = await fetch("/api/self-update", { method: "POST", headers: { "X-Tokenscope-Update": "1" } });
+    if (!r.ok) throw new Error((await r.text()).trim());
+    target = (await r.json()).target;
+  } catch (e) {
+    say("Não deu para atualizar daqui: " + e.message + ". Use os comandos abaixo.", true);
+    btn.disabled = false;
+    return;
+  }
+  const until = Date.now() + 300000;
+  while (Date.now() < until) {
+    await new Promise((res) => setTimeout(res, 1500));
+    try {
+      const v = await (await fetch("/api/version", { cache: "no-store" })).json();
+      if (v.version && v.version.replace(/^v/, "") === target) {
+        say(`Atualizado para v${target}. Recarregando o painel... O MCP e os comandos /tokenscope novos valem na próxima sessão do Claude Code.`);
+        setTimeout(() => location.reload(), 2500);
+        return;
+      }
+      const s = await (await fetch("/api/self-update", { cache: "no-store" })).json();
+      if (s.state === "error") {
+        say(`${s.step}: ${s.error}`, true);
+        btn.disabled = false;
+        return;
+      }
+      if (s.step) say(s.step + "...");
+    } catch {
+      say("Reiniciando o serviço...");
+    }
+  }
+  say("A atualização está demorando. Recarregue a página em instantes ou use os comandos abaixo.", true);
+  btn.disabled = false;
+}
+$("updNow").addEventListener("click", updateNow);
 $("updCopy").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText($("updCmd").textContent); $("updCopy").textContent = "Copiado"; setTimeout(() => ($("updCopy").textContent = "Copiar comandos"), 2000); } catch {}
 });
